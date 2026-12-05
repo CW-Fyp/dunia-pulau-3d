@@ -2,40 +2,44 @@
 
 ## Ringkasan sistem
 Game 3D open-world dalam pelayar, dibina sebagai **PWA** (boleh "Add to Home Screen" dari Chrome/Safari, main offline lepas dipasang, tanpa APK).
-Teknologi: HTML + CSS + JavaScript ES module + **Three.js r160** (disimpan dalam `vendor/`, tiada CDN, tiada build step, tiada npm).
+Teknologi: HTML + CSS + JavaScript ES module + **Three.js r160** (+ addon post-processing untuk bloom), semua dalam `vendor/`. Tiada CDN, tiada build step, tiada npm. `three` dipetakan melalui `<script type="importmap">` dalam `index.html`.
 
-Gameplay: hero bersenjata pedang meneroka pulau prosedural → kumpul 12 kristal (ada pancaran cahaya + titik di peta mini) → Raja Slime muncul → kalahkan untuk menang. Slime hijau/biru/ungu merayau & mengejar. XP, level, HP regen, simpanan automatik (localStorage).
+Gameplay: hero bermula di **kampung** (selamat, slime tak masuk) → beli barang di Pak Dagang, ambil misi harian dari Tok Penghulu → teroka pulau, lawan slime (combo 3 pukulan + kuasa), kutip syiling → kumpul 12 kristal → Raja Slime muncul → kalahkan untuk menang.
 
 ## Struktur fail
 ```
-index.html            Kanvas + HUD + skrin menu/jeda/kalah-menang + kawalan sentuh
+index.html            Kanvas + HUD (HP/mana/XP, syiling, penjejak misi, peta mini) + kawalan sentuh + kedai + dialog Tok Penghulu + menu/jeda/kalah-menang
 style.css             Semua UI (responsif landskap/potret, safe-area iPhone)
 manifest.webmanifest  PWA: nama, ikon, fullscreen, landskap
-sw.js                 Service worker (network-first, cache sebagai sandaran offline)
-js/main.js            Renderer, kamera orang-ketiga, input (joystick, butang, WASD, tetikus), aliran game, tempur, kutip, HUD, peta mini, simpanan, auto-turun grafik
-js/world.js           Noise/fbm, terrain low-poly (grid 140, warna per-segitiga), air shader, langit + bintang, kitaran siang-malam, pokok/batu/rumput/bunga (InstancedMesh), awan, kristal, peta mini statik, helper ground()/landPoint()
-js/entities.js        Player (model hero dari kotak, animasi jalan/serang/pecut/renang), Slime (+ boss: lompat hentak, panggil anak slime), Particles (satu InstancedMesh)
+sw.js                 Service worker (network-first, cache v2 sebagai sandaran offline) — kemas kini senarai FILES bila tambah fail
+js/main.js            Renderer + bloom (EffectComposer), kamera orang-ketiga (licin, auto ke belakang, elak pokok, cubit-zum), input, aliran game, tempur (event dari Player), kuasa/ubat, kedai, misi harian, HUD, peta mini, simpanan
+js/world.js           Noise/fbm, terrain low-poly (diratakan di kampung), kampung (4 rumah bertiang, gerai, perigi, tanglung, pagar, laluan batu), air shader, langit + bintang, siang-malam, pokok/rumput/bunga bergoyang (onBeforeCompile), kunang-kunang/debu cahaya, kristal, peta mini statik
+js/entities.js        Player (model bersendi lutut/siku, pecutan licin, condong, combo 3 pukulan, jejak pedang reben, pecut, lompat, renang, putaran, lontar, perisai, jubah melengkung), Slime/boss, Coins (melantun + magnet), Fireballs, NPC (tag nama, tanda "!"), Particles
+js/items.js           Data: WEAPONS, SKILLS, POTIONS, OUTFITS, QUEST_POOL, COIN_DROP, START_COINS
 js/audio.js           Bunyi disintesis WebAudio (tiada fail audio)
-vendor/three.module.min.js  Three.js r160 (diambil dari github.com/mrdoob/three.js tag r160)
-icons/                Ikon PWA 192/512/maskable (dijana dari SVG dengan sharp)
+vendor/three.module.min.js           Three.js r160 (github.com/mrdoob/three.js tag r160)
+vendor/addons/postprocessing|shaders Fail addon r160 untuk bloom (EffectComposer, RenderPass, UnrealBloomPass, OutputPass + bergantung)
+icons/                Ikon PWA 192/512/maskable
 ```
 
 ## Keputusan penting
-- Tiada build tool: buka terus `index.html` melalui mana-mana pelayan statik (cPanel, GitHub Pages, Netlify, `python3 -m http.server`). **Tidak boleh dibuka sebagai `file://`** (ES module perlukan http/https).
-- Three.js dibundel dalam repo supaya PWA boleh offline dan tak bergantung CDN.
-- Ketinggian tanah dikira dari grid yang sama dengan mesh (`ground()` interpolasi segitiga) supaya kaki watak tepat atas tanah.
-- Grafik: "Tinggi" (bayang 1024/2048, pixel ratio ≤1.5 phone) & "Rendah" (tiada bayang, rumput 35%). Auto tukar ke Rendah jika FPS < 24 selama 5 saat.
-- Simpanan: `localStorage['pulauKristal.v1']` = {lvl, xp, crystals[id], bossDone}; tetapan di `pulauKristal.set`.
-- Seed dunia tetap (1337) → pulau sama setiap kali; kedudukan kristal tetap (seed 4242).
-- `window.__game` didedahkan untuk ujian automatik (Playwright).
+- Tiada build tool. Perlu http/https (bukan `file://`). Importmap perlu Safari 16.4+ / Chrome 89+.
+- Grafik "Tinggi" = bloom + bayang (1024 phone / 2048 PC) + rumput penuh; "Rendah" = tiada bloom/bayang, rumput 35%. Auto tukar ke Rendah jika FPS < 24 selama 5 saat (`G.noAuto` untuk ujian).
+- Simpanan `localStorage['pulauKristal.v2']` = {lvl, xp, crystals[], bossDone, coins, weapons[], weapon, skills[], potions{hp,mp}, outfits[], outfit, daily{date, ids[], prog{}, claimed[]}}. Simpanan v1 dimigrasi automatik. Disimpan setiap 3 s jika berubah + pada peristiwa penting.
+- Misi harian: 3 misi dipilih ikut tarikh tempatan (seed dari tarikh), ganjaran dituntut di Tok Penghulu.
+- Ekonomi: syiling mula 50; jatuhan hijau 4-7, biru 8-13, ungu 15-22, boss 300. Kerosakan = senjata.dmg × (1 + 0.15 × (lvl-1)); kritikal 12% ×2.
+- Slime tidak boleh masuk kampung; tidak mengejar bila pemain dalam kampung.
+- Kampung di hujung selatan (VILLAGE dikira dari rawHeight), pemain mula di VILLAGE.z + 6.
+- `window.__game` didedahkan untuk ujian Playwright (startGame, buy, useSkill, usePotion, openNpc, G, S, player, world, npcs).
 
-## Apa yang dah dibuat (2026-12-05)
-- Versi pertama penuh: dunia, hero, 3 jenis slime, boss, 12 kristal, siang-malam (5 min/kitaran), obor malam, HUD, peta mini, menu/jeda/kalah/menang, bunyi, PWA.
-- Diuji dalam Chrome headless (viewport phone 844×390 & 390×844): tiada ralat konsol; aliran tempur → kutip → boss → menang → mati → bangkit → jeda → simpan disahkan.
-- Pembetulan semasa ujian: `G.world` tidak diset (slime crash) — dibetulkan; batu terlalu gelap, hero gelap waktu malam, label misi bertindih peta mini (potret), kamera terlalu tunduk — dibetulkan.
+## Sejarah
+- **v1 (2026-12-05):** dunia, hero, slime, boss, kristal, siang-malam, HUD, PWA.
+- **v2 (2026-12-05):** atas maklum balas "kaku": hero bersendi & animasi licin + combo 3 pukulan + jejak pedang; kamera licin/auto-ikut/elak pokok/cubit-zum; bloom, rumput & pokok bergoyang, kunang-kunang, tanglung; kampung + 2 NPC; syiling; kedai (4 senjata, 3 kuasa, 2 ubat, 5 pakaian); bar mana; misi harian.
+  Ujian: Chrome headless phone landskap/potret — tiada ralat; beli/guna/pakai, combo, 3 kuasa, ubat, misi (kemajuan + tuntut), kristal → boss → menang, mati → bangkit, simpanan, manifest & SW disahkan.
+  Pembetulan semasa ujian: kamera terlalu rapat bila terhalang pokok (min 3.6 m, kawasan daun dikecilkan); butang ubat bertindih joystick dalam potret (dialih ke atas).
 
 ## Isu tertunggak / idea
-- Kamera boleh terlindung daun pokok besar (tiada collision kamera dengan pokok).
-- Tiada pinch-zoom kamera pada phone (desktop guna roda tetikus).
-- Service worker tidak aktif dalam pratonton artifact Claude (iframe sandbox) — hanya bila di-host sendiri.
-- Untuk "Install app" sebenar perlu host HTTPS sendiri (GitHub Pages / cPanel).
+- Daun pokok yang jauh dari garisan kamera masih boleh menutup sebahagian skrin (tiada fade lutsinar).
+- Tiada muzik latar (hanya kesan bunyi).
+- Bloom pada phone lama mungkin berat — auto-turun akan matikannya.
+- Service worker tidak aktif dalam pratonton artifact Claude (iframe sandbox) — hanya bila di-host sendiri (GitHub Pages / cPanel).

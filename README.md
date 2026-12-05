@@ -2,11 +2,13 @@
 
 Game 3D open-world yang dimain terus dalam pelayar dan boleh dipasang ke skrin utama phone (PWA) — tanpa APK.
 
-Teroka pulau low-poly, kumpul **12 kristal**, lawan slime, naik level, dan kalahkan **Raja Slime**. Ada kitaran siang-malam, air beralun, bayang masa nyata, peta mini, bunyi, dan simpanan automatik.
+Mula di kampung, beli senjata, kuasa, ubat & pakaian di **Pak Dagang**, ambil **misi harian** dari Tok Penghulu, teroka pulau low-poly, lawan slime dengan combo 3 pukulan & kuasa sihir, kumpul syiling dan **12 kristal**, kemudian kalahkan **Raja Slime**.
+
+Visual: cahaya bloom, rumput & pokok bergoyang, kunang-kunang waktu malam, tanglung kampung, air beralun, bayang masa nyata.
 
 ## Main
-- **Phone:** joystick kiri = jalan, leret sebelah kanan = pusing kamera, ⚔ serang, ⤒ lompat, » pecut.
-- **PC:** WASD jalan, seret tetikus = kamera, klik/J serang, Space lompat, Shift pecut, Esc jeda.
+- **Phone:** joystick kiri = jalan, leret kanan = kamera, cubit = zum, butang serang (tekan berturut = combo), lompat, pecut, kuasa (selepas dibeli), ubat.
+- **PC:** WASD, seret tetikus = kamera, roda = zum, klik/J serang, Space lompat, Shift pecut, 1-2-3 kuasa, Q/R ubat, E bercakap, Esc jeda.
 
 ## Jalankan
 Mana-mana pelayan statik (perlu http/https, bukan `file://`):

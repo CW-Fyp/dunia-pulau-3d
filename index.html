@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Pulau Kristal 3D</title>
-<meta name="description" content="Game 3D open-world dalam pelayar. Teroka pulau, kumpul kristal, kalahkan Raja Slime.">
+<meta name="description" content="Game 3D open-world dalam pelayar. Teroka pulau, kumpul kristal, beli senjata & kuasa, kalahkan Raja Slime.">
 <meta name="theme-color" content="#0b2a3a">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
@@ -14,6 +14,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Pulau Kristal">
 <link rel="stylesheet" href="style.css">
+<script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
 </head>
 <body>
 <canvas id="game"></canvas>
@@ -21,37 +22,75 @@
 <!-- HUD -->
 <div id="hud" class="hidden">
   <div class="hud-left">
-    <div class="lvl"><span id="lvl">1</span></div>
-    <div class="bars">
-      <div class="bar hp"><i id="hpFill"></i><b id="hpText">100/100</b></div>
-      <div class="bar xp"><i id="xpFill"></i></div>
+    <div class="row">
+      <div class="lvl"><span id="lvl">1</span></div>
+      <div class="bars">
+        <div class="bar hp"><i id="hpFill"></i><b id="hpText">100/100</b></div>
+        <div class="bar mp"><i id="mpFill"></i></div>
+        <div class="bar xp"><i id="xpFill"></i></div>
+      </div>
     </div>
+    <div class="coins"><span class="coin"></span><b id="coinText">0</b></div>
+    <ul id="tracker"></ul>
   </div>
-  <div id="quest">Kumpul kristal: <b id="crys">0</b>/12</div>
+  <div id="quest">Kumpul kristal: <b>0</b>/12</div>
   <div class="hud-right">
     <canvas id="minimap" width="240" height="240"></canvas>
     <button id="pauseBtn" class="round" aria-label="Jeda">❚❚</button>
   </div>
   <div id="bossBar" class="hidden"><span>Raja Slime</span><div class="bar boss"><i id="bossFill"></i></div></div>
   <div id="toast"></div>
+  <button id="talkBtn" class="hidden">Bercakap</button>
 </div>
 
 <!-- Kawalan sentuh -->
 <div id="touch" class="hidden">
   <div id="joyZone"><div id="joyBase"><div id="joyKnob"></div></div></div>
   <div id="btns">
-    <button id="bAttack" class="act big">⚔</button>
-    <button id="bJump" class="act">⤒</button>
-    <button id="bDash" class="act">»</button>
+    <button id="bAttack" class="act big" aria-label="Serang"><svg viewBox="0 0 24 24"><path d="M4 20l3-3m0 0l9-9 3-4-4 3-9 9m1 1l-2-2m10-6l3 3" /></svg></button>
+    <button id="bJump" class="act" aria-label="Lompat"><svg viewBox="0 0 24 24"><path d="M12 19V6m-5 5l5-5 5 5" /></svg></button>
+    <button id="bDash" class="act" aria-label="Pecut"><svg viewBox="0 0 24 24"><path d="M5 7l5 5-5 5m7-10l5 5-5 5" /></svg></button>
+    <button id="sk_spin" class="act sk hidden" data-skill="spin"><i class="cd"></i><svg viewBox="0 0 24 24"><path d="M12 4a8 8 0 1 1-7.4 5M4 4v5h5" /></svg></button>
+    <button id="sk_fire" class="act sk hidden" data-skill="fire"><i class="cd"></i><svg viewBox="0 0 24 24"><path d="M12 21c4 0 6-3 6-6 0-4-4-6-4-10-2 2-3 4-3 6-1-1-2-2-2-3-2 2-3 4-3 7 0 3 2 6 6 6z" /></svg></button>
+    <button id="sk_shield" class="act sk hidden" data-skill="shield"><i class="cd"></i><svg viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z" /></svg></button>
+    <button id="potHp" class="act pot" aria-label="Ubat nyawa"><span class="flask hp"></span><b id="potHpN">0</b></button>
+    <button id="potMp" class="act pot" aria-label="Ubat mana"><span class="flask mp"></span><b id="potMpN">0</b></button>
   </div>
 </div>
 <div id="floaters"></div>
+
+<!-- Kedai -->
+<div id="shop" class="screen hidden">
+  <div class="panel wide">
+    <div class="shop-head">
+      <div><h2>Gerai Pak Dagang</h2><p class="sub" id="shopTalk">"Barang baik, harga patut!"</p></div>
+      <div class="coins big"><span class="coin"></span><b id="shopCoins">0</b></div>
+    </div>
+    <div class="tabs" role="tablist">
+      <button data-tab="weapons" class="on">Senjata</button><button data-tab="skills">Kuasa</button><button data-tab="potions">Ubat</button><button data-tab="outfits">Pakaian</button>
+    </div>
+    <div id="shopList" class="cards"></div>
+    <div class="col"><button id="shopClose">Tutup</button></div>
+  </div>
+</div>
+
+<!-- Dialog Tok Penghulu -->
+<div id="elder" class="screen hidden">
+  <div class="panel wide">
+    <h2>Tok Penghulu</h2>
+    <p class="sub" id="elderTalk"></p>
+    <h3>Misi harian</h3>
+    <div id="dailyList" class="quests"></div>
+    <p class="tiny">Misi baru setiap hari (ikut tarikh phone awak).</p>
+    <div class="col"><button id="elderClose">Tutup</button></div>
+  </div>
+</div>
 
 <!-- Skrin mula -->
 <div id="menu" class="screen">
   <div class="panel">
     <h1>Pulau Kristal</h1>
-    <p class="sub">Teroka pulau terapung, kumpul 12 kristal, dan kalahkan Raja Slime.</p>
+    <p class="sub">Teroka pulau, kumpul 12 kristal, beli senjata & kuasa di kampung, kalahkan Raja Slime.</p>
     <div class="col">
       <button id="btnNew" class="primary">Main Baru</button>
       <button id="btnCont" class="hidden">Teruskan (Lv <span id="saveLv">1</span>)</button>
@@ -59,9 +98,10 @@
     </div>
     <details>
       <summary>Cara main</summary>
-      <p><b>Phone:</b> joystick kiri untuk jalan, leret skrin kanan untuk pusing kamera. ⚔ serang, ⤒ lompat, » pecut.</p>
-      <p><b>PC:</b> WASD jalan, tetikus seret pusing kamera, klik / J serang, Space lompat, Shift pecut, Esc jeda.</p>
-      <p><b>Pasang:</b> Chrome → menu ⋮ → <i>Add to Home screen / Install app</i>. Safari iPhone → Share → <i>Add to Home Screen</i>.</p>
+      <p><b>Phone:</b> joystick kiri untuk jalan, leret skrin kanan untuk pusing kamera, cubit dua jari untuk zum. Tekan serang berturut-turut untuk combo 3 pukulan.</p>
+      <p><b>PC:</b> WASD jalan, seret tetikus = kamera, roda = zum, klik/J serang, Space lompat, Shift pecut, 1-2-3 kuasa, Q/R ubat, E bercakap, Esc jeda.</p>
+      <p><b>Kampung:</b> Pak Dagang jual senjata, kuasa, ubat & pakaian. Tok Penghulu beri misi harian berganjaran syiling.</p>
+      <p><b>Pasang:</b> Chrome → menu ⋮ → <i>Install app</i>. Safari iPhone → Share → <i>Add to Home Screen</i>.</p>
     </details>
     <p id="loadMsg" class="tiny">Memuatkan dunia…</p>
   </div>
@@ -85,7 +125,7 @@
 <div id="over" class="screen hidden">
   <div class="panel">
     <h2 id="overTitle">Awak Tumbang!</h2>
-    <p id="overText" class="sub">Kristal yang dikumpul tetap selamat.</p>
+    <p id="overText" class="sub">Kristal & syiling tetap selamat.</p>
     <div class="col"><button id="btnRespawn" class="primary">Bangkit Semula</button></div>
   </div>
 </div>

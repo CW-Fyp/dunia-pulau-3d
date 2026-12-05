@@ -35,6 +35,14 @@ export function sfx(name) {
       case 'level': [523, 659, 784, 1047].forEach((f, i) => tone(f, .3, 'triangle', .22, null, i * .09)); break;
       case 'bossJump': tone(120, .4, 'sine', .3, 300); break;
       case 'slam': tone(70, .5, 'sine', .5, 35); noise(.4, 300, .4, .7); break;
+      case 'coin': tone(1320 + Math.random() * 200, .09, 'square', .07, null); tone(1980, .12, 'sine', .08, null, .04); break;
+      case 'buy': [660, 880, 1320].forEach((f, i) => tone(f, .14, 'square', .08, null, i * .05)); break;
+      case 'potion': tone(400, .35, 'sine', .2, 900); noise(.3, 1500, .08, 2, 4000); break;
+      case 'boom': tone(90, .45, 'sine', .45, 40); noise(.45, 700, .45, .6, 200); break;
+      case 'skill': tone(520, .25, 'sawtooth', .1, 1040); noise(.25, 2500, .12, 1.5, 600); break;
+      case 'shield': [523, 784, 1047].forEach((f, i) => tone(f, .5, 'sine', .14, f * 1.01, i * .03)); break;
+      case 'quest': [784, 988, 1175, 1568].forEach((f, i) => tone(f, .25, 'triangle', .18, null, i * .08)); break;
+      case 'deny': tone(200, .15, 'square', .08, 150); break;
       case 'win': [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, .5, 'triangle', .22, null, i * .12)); break;
     }
   } catch (e) { }
