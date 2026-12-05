@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Pulau Kristal 3D</title>
+<meta name="description" content="Game 3D open-world dalam pelayar. Teroka pulau, kumpul kristal, kalahkan Raja Slime.">
+<meta name="theme-color" content="#0b2a3a">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Pulau Kristal">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<!-- HUD -->
+<div id="hud" class="hidden">
+  <div class="hud-left">
+    <div class="lvl"><span id="lvl">1</span></div>
+    <div class="bars">
+      <div class="bar hp"><i id="hpFill"></i><b id="hpText">100/100</b></div>
+      <div class="bar xp"><i id="xpFill"></i></div>
+    </div>
+  </div>
+  <div id="quest">Kumpul kristal: <b id="crys">0</b>/12</div>
+  <div class="hud-right">
+    <canvas id="minimap" width="240" height="240"></canvas>
+    <button id="pauseBtn" class="round" aria-label="Jeda">❚❚</button>
+  </div>
+  <div id="bossBar" class="hidden"><span>Raja Slime</span><div class="bar boss"><i id="bossFill"></i></div></div>
+  <div id="toast"></div>
+</div>
+
+<!-- Kawalan sentuh -->
+<div id="touch" class="hidden">
+  <div id="joyZone"><div id="joyBase"><div id="joyKnob"></div></div></div>
+  <div id="btns">
+    <button id="bAttack" class="act big">⚔</button>
+    <button id="bJump" class="act">⤒</button>
+    <button id="bDash" class="act">»</button>
+  </div>
+</div>
+<div id="floaters"></div>
+
+<!-- Skrin mula -->
+<div id="menu" class="screen">
+  <div class="panel">
+    <h1>Pulau Kristal</h1>
+    <p class="sub">Teroka pulau terapung, kumpul 12 kristal, dan kalahkan Raja Slime.</p>
+    <div class="col">
+      <button id="btnNew" class="primary">Main Baru</button>
+      <button id="btnCont" class="hidden">Teruskan (Lv <span id="saveLv">1</span>)</button>
+      <button id="btnInstall" class="hidden">Pasang ke Skrin Utama</button>
+    </div>
+    <details>
+      <summary>Cara main</summary>
+      <p><b>Phone:</b> joystick kiri untuk jalan, leret skrin kanan untuk pusing kamera. ⚔ serang, ⤒ lompat, » pecut.</p>
+      <p><b>PC:</b> WASD jalan, tetikus seret pusing kamera, klik / J serang, Space lompat, Shift pecut, Esc jeda.</p>
+      <p><b>Pasang:</b> Chrome → menu ⋮ → <i>Add to Home screen / Install app</i>. Safari iPhone → Share → <i>Add to Home Screen</i>.</p>
+    </details>
+    <p id="loadMsg" class="tiny">Memuatkan dunia…</p>
+  </div>
+</div>
+
+<!-- Jeda -->
+<div id="pause" class="screen hidden">
+  <div class="panel">
+    <h2>Jeda</h2>
+    <div class="col">
+      <button id="btnResume" class="primary">Sambung</button>
+      <button id="btnQuality">Grafik: Tinggi</button>
+      <button id="btnSound">Bunyi: Hidup</button>
+      <button id="btnMenu">Menu Utama</button>
+    </div>
+    <p class="tiny">Progres disimpan automatik.</p>
+  </div>
+</div>
+
+<!-- Kalah / Menang -->
+<div id="over" class="screen hidden">
+  <div class="panel">
+    <h2 id="overTitle">Awak Tumbang!</h2>
+    <p id="overText" class="sub">Kristal yang dikumpul tetap selamat.</p>
+    <div class="col"><button id="btnRespawn" class="primary">Bangkit Semula</button></div>
+  </div>
+</div>
+
+<div id="rotateHint">Pusingkan phone ke landskap untuk pengalaman terbaik ↻</div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

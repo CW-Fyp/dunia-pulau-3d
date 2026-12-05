@@ -1,0 +1,72 @@
+/* Pulau Kristal — UI di atas kanvas WebGL */
+:root{--ink:#fff;--glass:rgba(8,28,40,.55);--line:rgba(255,255,255,.18);--hp:#ff4d6d;--xp:#ffd166;--cy:#5ef2ff;
+  --safe-t:env(safe-area-inset-top,0px);--safe-b:env(safe-area-inset-bottom,0px);--safe-l:env(safe-area-inset-left,0px);--safe-r:env(safe-area-inset-right,0px)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:#0b2a3a;color:var(--ink);
+  font:15px/1.45 "Trebuchet MS","Segoe UI",system-ui,sans-serif;user-select:none;-webkit-user-select:none;touch-action:none;overscroll-behavior:none}
+#game{position:fixed;inset:0;width:100%;height:100%;display:block}
+.hidden{display:none!important}
+button{font:inherit;color:inherit;cursor:pointer;border:0}
+
+/* HUD */
+#hud{position:fixed;inset:0;pointer-events:none}
+.hud-left{position:absolute;top:calc(10px + var(--safe-t));left:calc(10px + var(--safe-l));display:flex;gap:8px;align-items:center}
+.lvl{width:44px;height:44px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#ffe9a3,#e0a100);color:#3a2500;
+  display:grid;place-items:center;font-weight:800;font-size:18px;box-shadow:0 2px 8px rgba(0,0,0,.4),inset 0 -3px 0 rgba(0,0,0,.2)}
+.bars{display:flex;flex-direction:column;gap:5px;width:min(42vw,220px)}
+.bar{position:relative;height:16px;border-radius:9px;background:rgba(0,0,0,.45);overflow:hidden;border:1px solid var(--line)}
+.bar i{position:absolute;inset:0;width:100%;transform-origin:left;transition:width .2s}
+.bar.hp i{background:linear-gradient(#ff8fa3,var(--hp))}
+.bar.xp{height:8px}.bar.xp i{background:linear-gradient(#ffe7a3,var(--xp))}
+.bar b{position:absolute;inset:0;font-size:11px;display:grid;place-items:center;text-shadow:0 1px 2px #000}
+#quest{position:absolute;top:calc(12px + var(--safe-t));left:50%;transform:translateX(-50%);background:var(--glass);border:1px solid var(--line);
+  padding:6px 14px;border-radius:20px;white-space:nowrap;backdrop-filter:blur(6px);font-size:14px}
+#quest b{color:var(--cy)}
+.hud-right{position:absolute;top:calc(10px + var(--safe-t));right:calc(10px + var(--safe-r));display:flex;gap:8px;align-items:flex-start}
+#minimap{width:120px;height:120px;border-radius:50%;border:2px solid rgba(255,255,255,.5);box-shadow:0 3px 12px rgba(0,0,0,.4);background:#0b2a3a}
+.round{pointer-events:auto;width:44px;height:44px;border-radius:50%;background:var(--glass);border:1px solid var(--line);font-size:14px;backdrop-filter:blur(6px)}
+#bossBar{position:absolute;top:calc(56px + var(--safe-t));left:50%;transform:translateX(-50%);width:min(60vw,420px);text-align:center;font-weight:700;text-shadow:0 1px 3px #000}
+.bar.boss{height:14px;margin-top:3px}.bar.boss i{background:linear-gradient(#d0a2ff,#8a3cff)}
+#toast{position:absolute;top:32%;left:50%;transform:translate(-50%,-50%);font-size:clamp(20px,4vw,34px);font-weight:800;text-align:center;
+  text-shadow:0 3px 10px rgba(0,0,0,.6);opacity:0;transition:opacity .4s;width:max-content;max-width:90vw}
+#toast.show{opacity:1}
+
+/* Sentuh */
+#touch{position:fixed;inset:0;pointer-events:none}
+#joyZone{position:absolute;left:0;bottom:0;width:45%;height:60%;pointer-events:auto}
+#joyBase{position:absolute;left:calc(30px + var(--safe-l));bottom:calc(30px + var(--safe-b));width:130px;height:130px;border-radius:50%;
+  background:rgba(255,255,255,.08);border:2px solid rgba(255,255,255,.25);backdrop-filter:blur(3px)}
+#joyKnob{position:absolute;left:50%;top:50%;width:58px;height:58px;margin:-29px;border-radius:50%;background:rgba(255,255,255,.55);box-shadow:0 2px 8px rgba(0,0,0,.35)}
+#btns{position:absolute;right:calc(22px + var(--safe-r));bottom:calc(26px + var(--safe-b));width:190px;height:170px;pointer-events:none}
+.act{position:absolute;pointer-events:auto;width:62px;height:62px;border-radius:50%;background:rgba(10,40,60,.55);border:2px solid rgba(255,255,255,.35);
+  font-size:24px;backdrop-filter:blur(4px);box-shadow:0 3px 10px rgba(0,0,0,.35)}
+.act:active,.act.on{background:rgba(94,242,255,.45);transform:scale(.94)}
+.act.big{width:86px;height:86px;right:0;bottom:0;font-size:34px;background:rgba(160,30,50,.6)}
+#bJump{right:96px;bottom:0}#bDash{right:10px;bottom:96px}
+#floaters{position:fixed;inset:0;pointer-events:none;overflow:hidden}
+.fl{position:absolute;font-weight:800;font-size:18px;text-shadow:0 2px 4px #000;white-space:nowrap;transform:translate(-50%,-50%)}
+
+/* Skrin */
+.screen{position:fixed;inset:0;display:grid;place-items:center;padding:20px;background:radial-gradient(ellipse at center,rgba(5,25,40,.35),rgba(3,12,20,.8))}
+.panel{width:min(420px,100%);max-height:100%;overflow:auto;text-align:center;padding:26px 22px;border-radius:22px;background:rgba(8,30,44,.72);
+  border:1px solid var(--line);backdrop-filter:blur(10px);box-shadow:0 20px 60px rgba(0,0,0,.5)}
+h1{margin:0 0 6px;font-size:clamp(34px,7vw,52px);line-height:1.05;letter-spacing:.5px;
+  background:linear-gradient(180deg,#fff,#9ff6ff 55%,#3cc8ff);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 3px 8px rgba(0,180,255,.35))}
+h2{margin:0 0 14px;font-size:30px}
+.sub{margin:0 0 18px;opacity:.88}
+.col{display:flex;flex-direction:column;gap:10px}
+.col button{min-height:48px;border-radius:14px;background:rgba(255,255,255,.1);border:1px solid var(--line);font-size:17px;font-weight:700}
+.col button.primary{background:linear-gradient(180deg,#5ef2ff,#1f9bd1);color:#032233;border:0;box-shadow:0 6px 18px rgba(30,170,230,.4)}
+details{margin-top:16px;text-align:left;font-size:14px;opacity:.9}
+summary{cursor:pointer;font-weight:700;text-align:center}
+.tiny{font-size:12px;opacity:.65;margin:12px 0 0}
+#rotateHint{display:none}
+@media (orientation:portrait) and (max-width:700px){
+  #rotateHint.on{display:block;position:fixed;bottom:calc(190px + var(--safe-b));left:50%;transform:translateX(-50%);background:var(--glass);padding:6px 12px;
+    border-radius:14px;font-size:12px;pointer-events:none;white-space:nowrap}
+  #quest{top:calc(112px + var(--safe-t));font-size:13px}
+  #minimap{width:92px;height:92px}
+  #bossBar{top:calc(148px + var(--safe-t));width:80vw}
+  .bars{width:34vw}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
