@@ -111,6 +111,34 @@ summary{cursor:pointer;font-weight:700;text-align:center}
 .q button{grid-row:span 2;grid-column:2;min-height:44px;padding:0 14px;border-radius:10px;font-weight:800;background:linear-gradient(180deg,#ffe08a,#e0a100);color:#3a2500;white-space:nowrap}
 .q button:disabled{background:rgba(255,255,255,.1);color:#fff;opacity:.7;cursor:default}
 #rotateHint{display:none}
+.chips{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:14px}
+.chip{min-height:40px;padding:0 14px;border-radius:20px;background:rgba(255,255,255,.1);border:1px solid var(--line);font-weight:700;font-size:14px}
+.chip:active{background:rgba(94,242,255,.25)}
+.setlist{display:flex;flex-direction:column;gap:10px}
+.setlist label{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:8px 12px;border-radius:12px;background:rgba(255,255,255,.06);font-weight:700}
+.setlist input[type=range]{width:min(220px,42vw);accent-color:var(--cy);height:28px}
+.seg{display:inline-flex;flex-wrap:wrap;gap:4px;background:rgba(0,0,0,.25);padding:4px;border-radius:10px}
+.seg button{min-height:36px;padding:0 12px;border-radius:7px;font-weight:800;font-size:13px;color:#b9c7d1}
+.seg button.on{background:linear-gradient(180deg,#5ef2ff,#1f9bd1);color:#032233}
+.sethead{margin:10px 0 0;font-size:15px;color:var(--cy)}.sethead small{color:#b9c7d1;font-weight:600;font-size:12px}
+.hint{margin:-4px 4px 0;font-size:12px;opacity:.75}
+.hint code,.infobody code{background:rgba(0,0,0,.35);padding:1px 6px;border-radius:6px;word-break:break-all}
+.keylist{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:6px}
+.krow{display:grid;grid-template-columns:minmax(0,1fr) 78px 78px;gap:6px;align-items:center;padding:6px 10px;background:rgba(255,255,255,.06);border-radius:10px;font-weight:700;font-size:13px}
+.kbtn{min-height:36px;border-radius:8px;background:rgba(0,0,0,.35);border:1px solid var(--line);font-weight:800;font-size:12px}
+.kbtn.wait{border-color:var(--gold);color:var(--gold);animation:blink .8s infinite}
+@keyframes blink{50%{opacity:.4}}
+button.sec{min-height:44px;border-radius:12px;background:rgba(255,255,255,.1);border:1px solid var(--line);font-weight:700}
+button.primary.big{min-height:50px;border-radius:14px;background:linear-gradient(180deg,#5ef2ff,#1f9bd1);color:#032233;font-weight:800;font-size:16px}
+.tut-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,220px),1fr));gap:10px}
+.tut-grid div{padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.07);font-size:14px}
+.tut-grid b{display:block;color:var(--cy);margin-bottom:4px}
+kbd{background:rgba(255,255,255,.18);border-radius:5px;padding:1px 7px;font-weight:800;font-family:inherit;font-size:13px;white-space:nowrap}
+.infobody{text-align:left;font-size:14px}.infobody ol{padding-left:20px}
+#areaName{position:fixed;left:50%;top:22%;transform:translate(-50%,-50%);pointer-events:none;text-align:center;opacity:0;transition:opacity .6s}
+#areaName.show{opacity:1}
+#areaName b{display:block;font-size:clamp(26px,5vw,44px);letter-spacing:.06em;text-shadow:0 4px 14px rgba(0,0,0,.6)}
+#areaName small{font-size:14px;opacity:.85}
 @media (orientation:portrait) and (max-width:700px){
   #rotateHint.on{display:block;position:fixed;bottom:calc(326px + var(--safe-b));left:50%;transform:translateX(-50%);background:var(--glass);padding:6px 12px;
     border-radius:14px;font-size:12px;pointer-events:none;white-space:nowrap}
@@ -122,5 +150,6 @@ summary{cursor:pointer;font-weight:700;text-align:center}
   #talkBtn{bottom:calc(266px + var(--safe-b))}
   #potHp{right:0;bottom:196px}#potMp{right:50px;bottom:196px}
 }
-@media (max-height:420px){#tracker{font-size:11px;padding:4px 8px}#tracker li:nth-child(n+3){display:none}}
+@media (max-height:420px){#tracker{font-size:11px;padding:4px 8px}#tracker li:nth-child(n+3){display:none}
+  .panel{padding:14px 16px}.panel h2{font-size:22px}.tut-grid{gap:6px;grid-template-columns:repeat(auto-fill,minmax(min(100%,180px),1fr))}.tut-grid div{font-size:12.5px;padding:7px 10px}.col{margin-top:8px}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}

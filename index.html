@@ -40,6 +40,7 @@
   </div>
   <div id="bossBar" class="hidden"><span>Raja Slime</span><div class="bar boss"><i id="bossFill"></i></div></div>
   <div id="toast"></div>
+  <div id="areaName"><b></b><small></small></div>
   <button id="talkBtn" class="hidden">Bercakap</button>
 </div>
 
@@ -94,15 +95,14 @@
     <div class="col">
       <button id="btnNew" class="primary">Main Baru</button>
       <button id="btnCont" class="hidden">Teruskan (Lv <span id="saveLv">1</span>)</button>
-      <button id="btnInstall" class="hidden">Pasang ke Skrin Utama</button>
     </div>
-    <details>
-      <summary>Cara main</summary>
-      <p><b>Phone:</b> joystick kiri untuk jalan, leret skrin kanan untuk pusing kamera, cubit dua jari untuk zum. Tekan serang berturut-turut untuk combo 3 pukulan.</p>
-      <p><b>PC:</b> WASD jalan, seret tetikus = kamera, roda = zum, klik/J serang, Space lompat, Shift pecut, 1-2-3 kuasa, Q/R ubat, E bercakap, Esc jeda.</p>
-      <p><b>Kampung:</b> Pak Dagang jual senjata, kuasa, ubat & pakaian. Tok Penghulu beri misi harian berganjaran syiling.</p>
-      <p><b>Pasang:</b> Chrome → menu ⋮ → <i>Install app</i>. Safari iPhone → Share → <i>Add to Home Screen</i>.</p>
-    </details>
+    <div class="chips">
+      <button class="chip" id="soundBtn">🔊 Bunyi & Muzik</button>
+      <button class="chip" id="ctlBtn">🎮 Kawalan</button>
+      <button class="chip" id="installMenuBtn">📲 Pasang di phone</button>
+      <button class="chip" id="tutBtn">❓ Cara bermain</button>
+      <button class="chip" id="setBtn">⚙️ Tetapan</button>
+    </div>
     <p id="loadMsg" class="tiny">Memuatkan dunia…</p>
   </div>
 </div>
@@ -113,8 +113,8 @@
     <h2>Jeda</h2>
     <div class="col">
       <button id="btnResume" class="primary">Sambung</button>
-      <button id="btnQuality">Grafik: Tinggi</button>
-      <button id="btnSound">Bunyi: Hidup</button>
+      <button id="btnSettings">⚙️ Tetapan</button>
+      <button id="btnHelp">❓ Cara bermain</button>
       <button id="btnMenu">Menu Utama</button>
     </div>
     <p class="tiny">Progres disimpan automatik.</p>
@@ -128,6 +128,61 @@
     <p id="overText" class="sub">Kristal & syiling tetap selamat.</p>
     <div class="col"><button id="btnRespawn" class="primary">Bangkit Semula</button></div>
   </div>
+</div>
+
+<!-- Tetapan -->
+<div id="settings" class="screen hidden">
+  <div class="panel wide">
+    <h2>Tetapan</h2>
+    <div class="setlist">
+      <label>Grafik<div class="seg" id="sQual"><button data-v="auto">AUTO</button><button data-v="high">TINGGI</button><button data-v="low">RENDAH</button></div></label>
+      <p class="hint">AUTO = mula Tinggi, turun sendiri ke Rendah kalau phone lambat.</p>
+      <h4 class="sethead">🔊 Bunyi & muzik</h4>
+      <label>Semua bunyi<div class="seg" id="sSound"><button data-v="1">ON</button><button data-v="0">OFF</button></div></label>
+      <label>Muzik<div class="seg" id="sMusic"><button data-v="1">ON</button><button data-v="0">OFF</button></div></label>
+      <label>Kelantangan muzik <input type="range" id="sMusVol" min="0" max="1" step="0.05"></label>
+      <label>Kelantangan kesan bunyi <input type="range" id="sSfxVol" min="0" max="1" step="0.05"></label>
+      <h4 class="sethead">🎮 Kawalan</h4>
+      <label>Butang kawalan atas skrin<div class="seg" id="sTouch"><button data-v="auto">AUTO</button><button data-v="on">ON</button><button data-v="off">OFF</button></div></label>
+      <p class="hint">AUTO = butang keluar di phone/tablet, sorok di desktop (guna papan kekunci & tetikus).</p>
+      <h4 class="sethead" id="keyHead">⌨️ Kekunci papan kekunci <small>ketik butang, kemudian tekan kekunci baharu</small></h4>
+      <div id="keyList" class="keylist"></div>
+      <button class="sec" id="keyReset">Set semula kekunci asal</button>
+      <h4 class="sethead">📲 Pasang di phone</h4>
+      <button class="primary big" id="installSetBtn">📲 Pasang game ke skrin utama</button>
+      <p class="hint" id="installNote"></p>
+      <p class="hint" id="sInfo"></p>
+    </div>
+    <div class="col"><button id="setClose" class="primary">Selesai</button></div>
+  </div>
+</div>
+
+<!-- Bunyi & Muzik (pantas) -->
+<div id="soundCard" class="screen hidden">
+  <div class="panel">
+    <h2>🔊 Bunyi & Muzik</h2>
+    <div class="setlist">
+      <label>Semua bunyi<div class="seg" id="qSound"><button data-v="1">ON</button><button data-v="0">OFF</button></div></label>
+      <label>Muzik<div class="seg" id="qMusic"><button data-v="1">ON</button><button data-v="0">OFF</button></div></label>
+      <label>Muzik <input type="range" id="qMusVol" min="0" max="1" step="0.05"></label>
+      <label>Kesan bunyi <input type="range" id="qSfxVol" min="0" max="1" step="0.05"></label>
+    </div>
+    <div class="col"><button id="soundOk" class="primary">Selesai</button></div>
+  </div>
+</div>
+
+<!-- Cara bermain -->
+<div id="tutorial" class="screen hidden">
+  <div class="panel wide">
+    <h2>Cara bermain</h2>
+    <div class="tut-grid" id="tutBody"></div>
+    <div class="col"><button id="tutOk" class="primary">Faham!</button></div>
+  </div>
+</div>
+
+<!-- Info (arahan pasang) -->
+<div id="infoCard" class="screen hidden">
+  <div class="panel"><h2 id="iTitle"></h2><div id="iBody" class="infobody"></div><div class="col"><button id="iOk" class="primary">OK</button></div></div>
 </div>
 
 <div id="rotateHint">Pusingkan phone ke landskap untuk pengalaman terbaik ↻</div>

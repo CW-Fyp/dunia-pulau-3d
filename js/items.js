@@ -36,5 +36,10 @@ export const QUEST_POOL = [
   { id: 'crystal', text: 'Kutip 2 kristal', type: 'crystal', n: 2, reward: 100, needCrystal: 2 }
 ];
 
-export const COIN_DROP = { green: [4, 7], blue: [8, 13], purple: [15, 22], boss: [300, 300] };
+export const COIN_DROP = { green: [4, 7], blue: [8, 13], purple: [15, 22], boss: [300, 300], golem: [25, 40], bat: [5, 9] };
+export const CHEST_REWARD = { normal: [40, 80], gold: [150, 250] };
+
+// Kekunci lalai (2 slot setiap tindakan). Nama papar untuk menu Kekunci.
+export const DEFAULT_KEYS = { up: ['KeyW', 'ArrowUp'], down: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'], attack: ['KeyJ', 'KeyK'], jump: ['Space', ''], dash: ['ShiftLeft', 'KeyL'], skill1: ['Digit1', ''], skill2: ['Digit2', ''], skill3: ['Digit3', ''], potHp: ['KeyQ', ''], potMp: ['KeyR', ''], talk: ['KeyE', 'Enter'], pause: ['Escape', 'KeyP'] };
+export const KEY_NAMES = { up: 'Jalan ke depan', down: 'Jalan ke belakang', left: 'Ke kiri', right: 'Ke kanan', attack: 'Serang (combo)', jump: 'Lompat', dash: 'Pecut', skill1: 'Kuasa 1: Putaran', skill2: 'Kuasa 2: Bola Api', skill3: 'Kuasa 3: Perisai', potHp: 'Ubat Nyawa', potMp: 'Ubat Mana', talk: 'Bercakap / buka peti', pause: 'Jeda' };
 export const START_COINS = 50;

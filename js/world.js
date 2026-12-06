@@ -30,11 +30,24 @@ function rawHeight(x, z) {
 }
 // Kampung: di belakang pantai selatan, tanah diratakan
 export const VILLAGE = (() => { let z = 160; while (rawHeight(0, z) < 3 && z > 0) z -= 1; z -= 16; return { x: 0, z, y: Math.max(3.2, rawHeight(0, z)), r: 22 }; })();
-export function heightAt(x, z) {
-  const h = rawHeight(x, z), d = Math.hypot(x - VILLAGE.x, z - VILLAGE.z);
-  if (d >= VILLAGE.r) return h;
-  let k = Math.min(1, (1 - d / VILLAGE.r) * 2.2); k = k * k * (3 - 2 * k);
-  return h + (VILLAGE.y - h) * k;
+// Gua Kelawar (kubah batu di bukit barat laut, pintu menghadap kampung) & Gunung Salji (puncak tengah)
+export const CAVE = (() => { const x = -68, z = 45; return { x, z, y: rawHeight(x, z), r: 15, flat: 22, gapA: Math.atan2(VILLAGE.x - x, VILLAGE.z - z), gapW: .62 }; })();
+export const SNOW = { x: 18, z: -22, r: 58, h: 17 };
+function flatten(h, x, z, c, R) {
+  const d = Math.hypot(x - c.x, z - c.z); if (d >= R) return h;
+  let k = Math.min(1, (1 - d / R) * 2.2); k = k * k * (3 - 2 * k); return h + (c.y - h) * k;
+}
+export function heightAt(x, z) { return flatten(flatten(rawHeight(x, z), x, z, VILLAGE, VILLAGE.r), x, z, CAVE, CAVE.flat); }
+export const inCave = (x, z, pad = 0) => Math.hypot(x - CAVE.x, z - CAVE.z) < CAVE.r + pad;
+export const snowK = (x, z, h) => { const d = Math.hypot(x - SNOW.x, z - SNOW.z); return d > SNOW.r ? 0 : Math.min(1, Math.max(0, (h - SNOW.h) / 5)) * Math.min(1, (SNOW.r - d) / 10); };
+// dinding gua: tolak keluar/masuk kecuali di pintu
+export function wallPush(x, z, rad) {
+  const dx = x - CAVE.x, dz = z - CAVE.z, d = Math.hypot(dx, dz), R = CAVE.r;
+  if (Math.abs(d - R) > rad + .8 || d < 1e-3) return null;
+  const a = Math.atan2(dx, dz), da = Math.abs(Math.atan2(Math.sin(a - CAVE.gapA), Math.cos(a - CAVE.gapA)));
+  if (da < CAVE.gapW / 2 - .05) return null;
+  const nd = d < R ? R - rad - .8 : R + rad + .8;
+  return [CAVE.x + dx / d * nd, CAVE.z + dz / d * nd];
 }
 export const inVillage = (x, z, pad = 0) => Math.hypot(x - VILLAGE.x, z - VILLAGE.z) < VILLAGE.r + pad;
 
@@ -51,7 +64,7 @@ export function ground(x, z) {
 export function slope(x, z) { const e = 1.5; return Math.hypot(ground(x + e, z) - ground(x - e, z), ground(x, z + e) - ground(x, z - e)) / (2 * e); }
 
 const C = (h) => new THREE.Color(h);
-const COL = { deep: C(0x7d8f74), wet: C(0xc8b47e), sand: C(0xead49a), grass1: C(0x6dbb45), grass2: C(0x3f8f35), forest: C(0x2f7a32), meadow: C(0xa9c95a), rock: C(0x8b8477), rock2: C(0x6d675f), snow: C(0xf3f6f8), dirt: C(0xc19c66) };
+const COL = { deep: C(0x7d8f74), wet: C(0xc8b47e), sand: C(0xead49a), grass1: C(0x6dbb45), grass2: C(0x3f8f35), forest: C(0x2f7a32), meadow: C(0xa9c95a), rock: C(0x8b8477), rock2: C(0x6d675f), snow: C(0xf3f6f8), dirt: C(0xc19c66), caveF: C(0x4a4552) };
 export function colorAt(h, sl, x, z, out) {
   const v = fbm(x * .05, z * .05, 3) * 1.4 - .2;
   if (h < -0.6) out.copy(COL.deep).lerp(COL.wet, Math.max(0, (h + 6) / 6) * .6);
@@ -63,6 +76,8 @@ export function colorAt(h, sl, x, z, out) {
   if (h > 2 && sl > .85 && h < 31) out.lerp(v > .5 ? COL.rock : COL.rock2, .75);
   const dv = Math.hypot(x - VILLAGE.x, z - VILLAGE.z);
   if (dv < 10) out.lerp(COL.dirt, Math.min(1, (1 - dv / 10) * 1.6) * .85);
+  const sk = snowK(x, z, h); if (sk > 0) out.lerp(sl > 1.1 ? COL.rock2 : COL.snow, sk * (sl > 1.1 ? .5 : .95));
+  const dc = Math.hypot(x - CAVE.x, z - CAVE.z); if (dc < CAVE.r + 1) out.copy(COL.caveF).lerp(COL.rock2, v * .5);
   out.offsetHSL(0, 0, (v - .5) * .06);
   return out;
 }
@@ -155,11 +170,16 @@ function buildSky() {
   return { grp, mat, stars };
 }
 
-// ---------- Goyangan angin (rumput & daun) ----------
-function addSway(mat, amount, freq = 1.6) {
+// ---------- Goyangan angin + lutsinar bila menghalang kamera ----------
+// FADE: piksel objek yang berada antara kamera & hero dibuang secara dither (nampak lutsinar), bayang kekal.
+export const FADE = { cam: { value: new THREE.Vector3() }, tgt: { value: new THREE.Vector3() }, on: { value: 1 } };
+function patchMat(mat, sway, fade) {
+  const amount = sway ? sway[0] : 0, freq = sway ? sway[1] : 1;
   mat.onBeforeCompile = (sh) => {
-    sh.uniforms.uSway = SWAY;
-    sh.vertexShader = 'uniform float uSway;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+    let vs = sh.vertexShader, fs = sh.fragmentShader;
+    if (sway) {
+      sh.uniforms.uSway = SWAY;
+      vs = 'uniform float uSway;\n' + vs.replace('#include <begin_vertex>', `#include <begin_vertex>
       #ifdef USE_INSTANCING
         vec2 ip = instanceMatrix[3].xz;
         float sw = sin(uSway*${freq.toFixed(2)} + ip.x*.21 + ip.y*.17) + .5*sin(uSway*${(freq * 2.3).toFixed(2)} + ip.x*.5);
@@ -167,8 +187,27 @@ function addSway(mat, amount, freq = 1.6) {
         transformed.x += sw * hk * ${amount.toFixed(3)};
         transformed.z += cos(uSway*${(freq * .8).toFixed(2)} + ip.y*.3) * hk * ${(amount * .6).toFixed(3)};
       #endif`);
+    }
+    if (fade) {
+      sh.uniforms.uFadeCam = FADE.cam; sh.uniforms.uFadeTgt = FADE.tgt; sh.uniforms.uFadeOn = FADE.on;
+      vs = 'varying vec3 vFadeW;\n' + vs.replace('#include <project_vertex>', `#include <project_vertex>
+        vec4 fw = vec4(transformed, 1.0);
+        #ifdef USE_INSTANCING
+          fw = instanceMatrix * fw;
+        #endif
+        vFadeW = (modelMatrix * fw).xyz;`);
+      fs = 'varying vec3 vFadeW; uniform vec3 uFadeCam, uFadeTgt; uniform float uFadeOn;\n' + fs.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+        if (uFadeOn > .5) {
+          vec3 ab = uFadeTgt - uFadeCam; float t = clamp(dot(vFadeW - uFadeCam, ab) / max(dot(ab, ab), 1e-3), 0.0, 1.0);
+          float d = length(vFadeW - (uFadeCam + ab * t));
+          float f = (1.0 - smoothstep(1.1, 2.6, d)) * step(.03, t) * (1.0 - smoothstep(.9, .98, t));
+          float th = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(.06711056, .00583715))));
+          if (f * .82 > th) discard;
+        }`);
+    }
+    sh.vertexShader = vs; sh.fragmentShader = fs;
   };
-  mat.customProgramCacheKey = () => 'sway' + amount + freq;
+  mat.customProgramCacheKey = () => 'pm' + amount + '_' + freq + '_' + (fade ? 1 : 0);
 }
 
 // ---------- Tekstur cahaya ----------
@@ -194,6 +233,7 @@ function scatter(r, count, tries, ok) {
 function buildVillage(scene, world, addObs) {
   const V = VILLAGE, y0 = V.y, std = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: .85, flatShading: true, ...o });
   const wood = std(0x8a5a33), woodD = std(0x5c3a22), wall = std(0xf0dfbd), roofM = std(0xa8452c), roofM2 = std(0x7a4b2a), stone = std(0x9b968c);
+  for (const m of [wood, woodD, wall, roofM, roofM2]) patchMat(m, null, true);
   world.windowMats = [];
   const mk = (geo, mat, x, y, z, parent) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; parent.add(m); return m; };
   const B = (w, h, d) => new THREE.BoxGeometry(w, h, d);
@@ -277,6 +317,69 @@ function buildMotes(scene) {
   return p;
 }
 
+// ---------- Gua Kelawar ----------
+function buildCave(scene, world, addObs) {
+  const K = CAVE, R = K.r, r = rng(321), grp = new THREE.Group(); grp.position.set(K.x, K.y - .3, K.z); scene.add(grp);
+  const g = new THREE.SphereGeometry(R, 56, 14, 0, Math.PI * 2 - K.gapW, 0, Math.PI / 2);
+  const p = g.attributes.position, v = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); if (v.y < .6) continue; const k = 1 + (fbm(v.x * .22 + 3, v.z * .22 + v.y * .3, 3) - .5) * .4; p.setXYZ(i, v.x * k, v.y * k, v.z * k); }
+  g.computeVertexNormals();
+  const rockMat = new THREE.MeshStandardMaterial({ color: 0x7d7684, flatShading: true, roughness: 1, side: THREE.DoubleSide });
+  const dome = new THREE.Mesh(g, rockMat); dome.scale.y = .62; dome.castShadow = dome.receiveShadow = true;
+  const pc = Math.PI * 2 - K.gapW / 2; dome.rotation.y = K.gapA - Math.atan2(-Math.cos(pc), Math.sin(pc)); grp.add(dome);
+  // batu di kaki kubah & bingkai pintu
+  const bG = new THREE.DodecahedronGeometry(1, 0), mossMat = new THREE.MeshStandardMaterial({ color: 0x6f7a5e, flatShading: true, roughness: 1 });
+  for (let a = 0; a < Math.PI * 2; a += .32) {
+    const da = Math.atan2(Math.sin(a - K.gapA), Math.cos(a - K.gapA)); if (Math.abs(da) < K.gapW / 2 + .05) continue;
+    const b = new THREE.Mesh(bG, r() < .5 ? rockMat : mossMat), sc = 1.4 + r() * 1.6; b.scale.set(sc * 1.3, sc, sc); b.position.set(Math.sin(a) * (R + .9), sc * .3, Math.cos(a) * (R + .9)); b.rotation.set(r() * 3, r() * 3, r() * 3); b.castShadow = true; grp.add(b);
+  }
+  for (const side of [-1, 1]) for (let k = 0; k < 3; k++) {
+    const a = K.gapA + side * (K.gapW / 2 + .06), b = new THREE.Mesh(bG, rockMat), sc = 2.2 - k * .4;
+    b.scale.set(sc, sc * 1.3, sc); b.position.set(Math.sin(a) * (R + .6), .8 + k * 2.6, Math.cos(a) * (R + .6)); b.rotation.set(r(), r() * 3, r()); b.castShadow = true; grp.add(b);
+  }
+  // stalagmit (lantai) & stalaktit (siling)
+  const coneG = new THREE.ConeGeometry(.55, 2.6, 6); coneG.translate(0, 1.3, 0);
+  const inside = (minD = 3) => { for (let i = 0; i < 50; i++) { const a = r() * 6.283, d = minD + Math.sqrt(r()) * (R - minD - 2.2), da = Math.atan2(Math.sin(a - K.gapA), Math.cos(a - K.gapA)); if (Math.abs(da) < .5 && d > R - 7) continue; return [Math.sin(a) * d, Math.cos(a) * d]; } return [0, 0]; };
+  for (let i = 0; i < 12; i++) { const [x, z] = inside(4), m = new THREE.Mesh(coneG, rockMat), sc = .6 + r() * .9; m.scale.set(sc, sc * (.8 + r()), sc); m.position.set(x, 0, z); m.castShadow = true; grp.add(m); addObs(K.x + x, K.z + z, .55 * sc); }
+  for (let i = 0; i < 18; i++) { const [x, z] = inside(1), m = new THREE.Mesh(coneG, rockMat), sc = .5 + r() * .8, d = Math.hypot(x, z); m.scale.set(sc, -sc * (.7 + r()), sc); m.position.set(x, Math.sqrt(Math.max(0, R * R - d * d)) * .62 - .3, z); grp.add(m); }
+  // cendawan bercahaya & bijih kristal (bloom)
+  const mush = [0x5ef2ff, 0xff5ef2, 0x9dff6a];
+  for (let i = 0; i < 26; i++) {
+    const [x, z] = inside(2), c = mush[i % 3], sc = .5 + r() * .9, m = new THREE.Group(); m.position.set(x, 0, z); m.scale.setScalar(sc);
+    const st = new THREE.Mesh(new THREE.CylinderGeometry(.06, .09, .5, 6), new THREE.MeshStandardMaterial({ color: 0xe8e0d0 })); st.position.y = .25;
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(.26, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 1.8 })); cap.position.y = .48;
+    m.add(st, cap); grp.add(m);
+  }
+  const oreMat = new THREE.MeshStandardMaterial({ color: 0xb07bff, emissive: 0x8a3cff, emissiveIntensity: 1.6, flatShading: true, roughness: .2 });
+  for (let i = 0; i < 7; i++) {
+    const [x, z] = inside(5), cl = new THREE.Group(); cl.position.set(x, 0, z);
+    for (let k = 0; k < 4; k++) { const o = new THREE.Mesh(new THREE.OctahedronGeometry(.3 + r() * .3), oreMat); o.scale.y = 2; o.position.set((r() - .5) * .8, .3, (r() - .5) * .8); o.rotation.set((r() - .5) * .8, r() * 3, (r() - .5) * .8); cl.add(o); }
+    grp.add(cl);
+  }
+  world.caveLight = new THREE.PointLight(0x9a7bff, 0, 26, 1.3); world.caveLight.position.set(K.x, K.y + 5, K.z); scene.add(world.caveLight);
+  world.walls = [K];
+}
+
+// ---------- Salji turun (aktif dekat Gunung Salji) ----------
+function buildSnowfall(scene) {
+  const n = 700, pos = new Float32Array(n * 3), r = rng(55);
+  for (let i = 0; i < n; i++) pos.set([(r() - .5) * 60, r() * 30, (r() - .5) * 60], i * 3);
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const mat = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false,
+    uniforms: { uTime: { value: 0 }, uCenter: { value: new THREE.Vector3() }, uAmt: { value: 0 }, uPR: { value: 1 } },
+    vertexShader: `uniform float uTime, uPR; uniform vec3 uCenter; varying float vA;
+      void main(){ vec3 p = position; p.y = mod(p.y - uTime * 2.2, 30.0) - 8.0 + uCenter.y;
+        p.x += sin(uTime * .8 + position.z) * 1.2; p.z += cos(uTime * .6 + position.x) * 1.2;
+        p.xz = mod(p.xz - uCenter.xz + 30.0, 60.0) - 30.0 + uCenter.xz;
+        vec4 mv = modelViewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * mv;
+        gl_PointSize = 3.2 * uPR * (30.0 / max(1.0, -mv.z)); vA = 1.0; }`,
+    fragmentShader: `uniform float uAmt; void main(){ float d = length(gl_PointCoord - .5); if (d > .5) discard; gl_FragColor = vec4(1.0, 1.0, 1.0, smoothstep(.5, .1, d) * .9 * uAmt); }`
+  });
+  const pts = new THREE.Points(g, mat); pts.frustumCulled = false; scene.add(pts);
+  return pts;
+}
+
 export function buildWorld(scene, opts) {
   const world = { obstacles: [], grid: new Map(), crystals: [], clouds: [] };
   world.terrain = buildTerrain(); scene.add(world.terrain);
@@ -293,13 +396,14 @@ export function buildWorld(scene, opts) {
   buildVillage(scene, world, addObs);
 
   // Pokok (daun bergoyang)
-  const trees = scatter(r, 520, 9000, (x, z, h) => h > 2 && h < 22 && slope(x, z) < .7 && fbm(x * .02 + 9, z * .02) > .42 && !inVillage(x, z, 4));
+  const trees = scatter(r, 520, 9000, (x, z, h) => h > 2 && h < 24 && slope(x, z) < .7 && fbm(x * .02 + 9, z * .02) > .42 && !inVillage(x, z, 4) && !inCave(x, z, 6));
   const pines = trees.filter((_, i) => i % 3 !== 0), rounds = trees.filter((_, i) => i % 3 === 0);
   const trunkG = new THREE.CylinderGeometry(.22, .35, 2.2, 6); trunkG.translate(0, 1.1, 0);
-  const trunk = new THREE.InstancedMesh(trunkG, new THREE.MeshStandardMaterial({ color: 0x6b4a2f, flatShading: true, roughness: 1 }), trees.length);
+  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x6b4a2f, flatShading: true, roughness: 1 }); patchMat(trunkMat, null, true);
+  const trunk = new THREE.InstancedMesh(trunkG, trunkMat, trees.length);
   const coneG = new THREE.ConeGeometry(1.6, 3, 7); coneG.translate(0, 3.2, 0);
   const coneG2 = new THREE.ConeGeometry(1.15, 2.4, 7); coneG2.translate(0, 4.8, 0);
-  const leafMat = new THREE.MeshStandardMaterial({ flatShading: true, roughness: .9 }); addSway(leafMat, .025, 1.1);
+  const leafMat = new THREE.MeshStandardMaterial({ flatShading: true, roughness: .9 }); patchMat(leafMat, [.025, 1.1], true);
   const pine1 = new THREE.InstancedMesh(coneG, leafMat, pines.length), pine2 = new THREE.InstancedMesh(coneG2, leafMat, pines.length);
   const ballG = new THREE.IcosahedronGeometry(1.9, 0); ballG.translate(0, 3.4, 0);
   const ball = new THREE.InstancedMesh(ballG, leafMat, rounds.length);
@@ -307,12 +411,12 @@ export function buildWorld(scene, opts) {
     const sc = .8 + r() * .7; q.setFromAxisAngle(up, r() * 6.28); s.set(sc, sc, sc); p.set(t.x, t.h - .2, t.z);
     m4.compose(p, q, s); trunk.setMatrixAt(i, m4); addObs(t.x, t.z, .5 * sc, { tree: true, fr: 1.9 * sc, fy: t.h + 1.6 * sc, ft: t.h + 6.2 * sc }); t.m = m4.clone();
   });
-  pines.forEach((t, i) => { pine1.setMatrixAt(i, t.m); pine2.setMatrixAt(i, t.m); col.setHSL(.3 + r() * .06, .5, .26 + r() * .08); pine1.setColorAt(i, col); pine2.setColorAt(i, col); });
+  pines.forEach((t, i) => { pine1.setMatrixAt(i, t.m); pine2.setMatrixAt(i, t.m); col.setHSL(.3 + r() * .06, .5, .26 + r() * .08); const sk = snowK(t.x, t.z, t.h + 3); if (sk > 0) col.lerp(new THREE.Color(0xe8f2f6), sk * .7); pine1.setColorAt(i, col); pine2.setColorAt(i, col); });
   rounds.forEach((t, i) => { ball.setMatrixAt(i, t.m); col.setHSL(.2 + r() * .12, .55, .38 + r() * .1); ball.setColorAt(i, col); });
   for (const im of [trunk, pine1, pine2, ball]) { im.castShadow = true; im.receiveShadow = true; scene.add(im); }
 
   // Batu
-  const rocks = scatter(r, 140, 4000, (x, z, h) => h > .3 && !inVillage(x, z, 2));
+  const rocks = scatter(r, 140, 4000, (x, z, h) => h > .3 && !inVillage(x, z, 2) && !inCave(x, z, 3));
   const rockM = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1, 0), new THREE.MeshStandardMaterial({ color: 0xffffff, flatShading: true, roughness: 1 }), rocks.length);
   rocks.forEach((t, i) => {
     const sc = .5 + r() * r() * 2.6; q.setFromEuler(new THREE.Euler(r() * 3, r() * 3, r() * 3)); s.set(sc * (1 + r() * .5), sc * .7, sc); p.set(t.x, t.h + sc * .15, t.z);
@@ -321,14 +425,14 @@ export function buildWorld(scene, opts) {
   rockM.castShadow = rockM.receiveShadow = true; scene.add(rockM);
 
   // Rumput & bunga (bergoyang)
-  const gs = scatter(r, opts.grass, opts.grass * 4, (x, z, h) => h > 1.9 && h < 18 && slope(x, z) < .8 && Math.hypot(x - VILLAGE.x, z - VILLAGE.z) > 10);
-  const grassMat = new THREE.MeshStandardMaterial({ roughness: 1 }); addSway(grassMat, .22, 2.2);
+  const gs = scatter(r, opts.grass, opts.grass * 4, (x, z, h) => h > 1.9 && h < 18 && slope(x, z) < .8 && Math.hypot(x - VILLAGE.x, z - VILLAGE.z) > 10 && !inCave(x, z, 2) && snowK(x, z, h) < .2);
+  const grassMat = new THREE.MeshStandardMaterial({ roughness: 1 }); patchMat(grassMat, [.22, 2.2], false);
   const grassG = new THREE.ConeGeometry(.12, .7, 3); grassG.translate(0, .35, 0);
   const grassM = new THREE.InstancedMesh(grassG, grassMat, gs.length);
   gs.forEach((t, i) => { const sc = .6 + r() * .9; q.setFromEuler(new THREE.Euler((r() - .5) * .4, r() * 6, (r() - .5) * .4)); s.set(sc, sc, sc); p.set(t.x, t.h - .05, t.z); m4.compose(p, q, s); grassM.setMatrixAt(i, m4); col.setHSL(.24 + r() * .08, .6, .32 + r() * .14); grassM.setColorAt(i, col); });
   scene.add(grassM); world.grass = grassM; world.grassTotal = gs.length;
-  const fl = scatter(r, 420, 3000, (x, z, h) => h > 2 && h < 14 && !inVillage(x, z, -6));
-  const flowerMat = new THREE.MeshStandardMaterial({ roughness: .6, emissive: 0x111111 }); addSway(flowerMat, .12, 2.2);
+  const fl = scatter(r, 420, 3000, (x, z, h) => h > 2 && h < 14 && !inVillage(x, z, -6) && !inCave(x, z, 2));
+  const flowerMat = new THREE.MeshStandardMaterial({ roughness: .6, emissive: 0x111111 }); patchMat(flowerMat, [.12, 2.2], false);
   const flowerG = new THREE.IcosahedronGeometry(.16, 0); flowerG.translate(0, .35, 0);
   const flowerM = new THREE.InstancedMesh(flowerG, flowerMat, fl.length);
   const fcols = [0xff5d73, 0xffd23f, 0xffffff, 0xff9ff3, 0x8ecbff];
@@ -350,7 +454,7 @@ export function buildWorld(scene, opts) {
   const spots = [], cr = rng(4242);
   for (let t = 0; t < 20000 && spots.length < 12; t++) {
     const x = (cr() * 2 - 1) * 150, z = (cr() * 2 - 1) * 150, h = ground(x, z);
-    if (h < 1.6 || slope(x, z) > .9 || !farStart(x, z, 34)) continue;
+    if (h < 1.6 || slope(x, z) > .9 || !farStart(x, z, 34) || inCave(x, z, 4)) continue;
     if (spots.some(s2 => Math.hypot(s2.x - x, s2.z - z) < 42)) continue;
     spots.push({ x, z, h });
   }
@@ -369,6 +473,22 @@ export function buildWorld(scene, opts) {
   });
 
   world.motes = buildMotes(scene);
+  buildCave(scene, world, addObs);
+  world.snow = buildSnowfall(scene);
+  // Tempat peti harta: 3 emas (dalam gua, puncak salji, pantai utara tersembunyi) + 7 biasa
+  const pr = rng(777), chests = [];
+  const back = CAVE.gapA + Math.PI; chests.push({ x: CAVE.x + Math.sin(back) * 9.5, z: CAVE.z + Math.cos(back) * 9.5, gold: true });
+  let best = null; for (let i = 0; i < 4000; i++) { const a = pr() * 6.283, d = Math.sqrt(pr()) * SNOW.r * .8, x = SNOW.x + Math.cos(a) * d, z = SNOW.z + Math.sin(a) * d, h = ground(x, z); if (slope(x, z) < .8 && (!best || h > best.h)) best = { x, z, h }; }
+  chests.push({ x: best.x, z: best.z, gold: true });
+  for (let i = 0; i < 4000; i++) { const a = -Math.PI / 2 + (pr() - .5) * 1.6, d = 120 + pr() * 60, x = Math.sin(a) * d, z = Math.cos(a) * d * -1, h = ground(x, z); if (h > 1.4 && h < 3 && slope(x, z) < .5) { chests.push({ x, z, gold: true }); break; } }
+  for (let i = 0; i < 6000 && chests.length < 10; i++) {
+    const x = (pr() * 2 - 1) * 160, z = (pr() * 2 - 1) * 160, h = ground(x, z);
+    if (h < 1.8 || slope(x, z) > .7 || inVillage(x, z, 25) || inCave(x, z, 4) || chests.some(c => Math.hypot(c.x - x, c.z - z) < 38)) continue;
+    if (world.obstacles.some(o => Math.hypot(o.x - x, o.z - z) < o.r + 1.2)) continue;
+    chests.push({ x, z, gold: false });
+  }
+  chests.forEach((c, i) => { c.id = i; c.y = ground(c.x, c.z); });
+  world.chestSpots = chests;
 
   // Peta mini (imej statik + ikon kampung)
   const mc = document.createElement('canvas'); mc.width = mc.height = 240; const mx = mc.getContext('2d'); const img = mx.createImageData(240, 240); const cc = new THREE.Color();
@@ -381,6 +501,9 @@ export function buildWorld(scene, opts) {
   const vx = (VILLAGE.x + 200) * .6, vz = (VILLAGE.z + 200) * .6;
   mx.fillStyle = '#ffd166'; mx.strokeStyle = '#3a2500'; mx.lineWidth = 2; mx.beginPath();
   mx.moveTo(vx, vz - 9); mx.lineTo(vx + 9, vz); mx.lineTo(vx + 6, vz); mx.lineTo(vx + 6, vz + 7); mx.lineTo(vx - 6, vz + 7); mx.lineTo(vx - 6, vz); mx.lineTo(vx - 9, vz); mx.closePath(); mx.stroke(); mx.fill();
+  const cx2 = (CAVE.x + 200) * .6, cz2 = (CAVE.z + 200) * .6;
+  mx.fillStyle = '#2a2433'; mx.strokeStyle = '#d0a2ff'; mx.lineWidth = 2; mx.beginPath(); mx.arc(cx2, cz2, 8, Math.PI, 0); mx.lineTo(cx2 + 8, cz2 + 5); mx.lineTo(cx2 - 8, cz2 + 5); mx.closePath(); mx.fill(); mx.stroke();
+  mx.fillStyle = '#000'; mx.beginPath(); mx.arc(cx2, cz2 + 5, 3.5, Math.PI, 0); mx.fill();
   world.mapImg = mc;
   return world;
 }
@@ -394,7 +517,7 @@ export function nearObstacles(world, x, z) {
 export function landPoint(r, cx, cz, rad, minH = 1.5) {
   for (let i = 0; i < 300; i++) {
     const a = r() * 6.283, d = Math.sqrt(r()) * rad, x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d;
-    if (ground(x, z) > minH && slope(x, z) < .9 && !inVillage(x, z, 4)) return new THREE.Vector3(x, ground(x, z), z);
+    if (ground(x, z) > minH && slope(x, z) < .9 && !inVillage(x, z, 4) && !inCave(x, z, 3)) return new THREE.Vector3(x, ground(x, z), z);
   }
   return null;
 }
