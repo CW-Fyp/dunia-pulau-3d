@@ -111,6 +111,23 @@ summary{cursor:pointer;font-weight:700;text-align:center}
 .q button{grid-row:span 2;grid-column:2;min-height:44px;padding:0 14px;border-radius:10px;font-weight:800;background:linear-gradient(180deg,#ffe08a,#e0a100);color:#3a2500;white-space:nowrap}
 .q button:disabled{background:rgba(255,255,255,.1);color:#fff;opacity:.7;cursor:default}
 #rotateHint{display:none}
+.rcol{display:flex;flex-direction:column;gap:6px}
+#minimap{pointer-events:auto;cursor:pointer}
+#evBar{position:absolute;top:calc(92px + var(--safe-t));left:50%;transform:translateX(-50%);width:min(56vw,420px);text-align:center;font-weight:700;text-shadow:0 1px 3px #000}
+.bar.ev{height:10px;margin-top:3px}.bar.ev i{background:linear-gradient(#ffe08a,#ff9a3a)}
+#fishUi{position:absolute;left:50%;bottom:calc(120px + var(--safe-b));transform:translateX(-50%);display:flex;gap:8px;align-items:center;pointer-events:auto;background:var(--glass);border:1px solid var(--line);padding:8px 10px;border-radius:16px;backdrop-filter:blur(6px)}
+#fishUi span{font-weight:700;padding:0 6px;white-space:nowrap}
+#fishPull{min-height:48px;padding:0 20px;border-radius:12px;font-weight:900;font-size:18px;background:rgba(255,255,255,.1);color:#9ab}
+#fishPull.go{background:linear-gradient(180deg,#ff8a5c,#e0402a);color:#fff;animation:pop .35s infinite}
+#fishStop{min-height:44px;padding:0 12px}
+#bMount{right:156px;bottom:52px;width:48px;height:48px;font-size:22px}
+.mapwrap canvas{display:block;width:min(100%,62vh,560px);aspect-ratio:1;margin:0 auto;border-radius:14px;background:#0b3d5c}
+.days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+.day{padding:8px 4px;border-radius:12px;text-align:center;background:rgba(255,255,255,.07);border:1px solid var(--line);font-size:12px;font-weight:700}
+.day b{display:block;font-size:15px;color:var(--gold)}
+.day.done{opacity:.45}.day.now{border-color:var(--gold);box-shadow:0 0 0 2px var(--gold) inset;background:rgba(255,207,58,.12)}
+.q .tag{font-size:11px;font-weight:800;padding:2px 8px;border-radius:8px;background:rgba(94,242,255,.2);color:var(--cy);margin-left:6px}
+.q.locked{opacity:.5}
 .chips{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:14px}
 .chip{min-height:40px;padding:0 14px;border-radius:20px;background:rgba(255,255,255,.1);border:1px solid var(--line);font-weight:700;font-size:14px}
 .chip:active{background:rgba(94,242,255,.25)}
@@ -149,7 +166,19 @@ kbd{background:rgba(255,255,255,.18);border-radius:5px;padding:1px 7px;font-weig
   #tracker{display:none}
   #talkBtn{bottom:calc(266px + var(--safe-b))}
   #potHp{right:0;bottom:196px}#potMp{right:50px;bottom:196px}
+  #bMount{right:100px;bottom:196px}
+  #evBar{top:calc(176px + var(--safe-t));width:80vw}
+  #fishUi{bottom:calc(300px + var(--safe-b))}
+  .days{grid-template-columns:repeat(4,minmax(0,1fr))}
 }
 @media (max-height:420px){#tracker{font-size:11px;padding:4px 8px}#tracker li:nth-child(n+3){display:none}
   .panel{padding:14px 16px}.panel h2{font-size:22px}.tut-grid{gap:6px;grid-template-columns:repeat(auto-fill,minmax(min(100%,180px),1fr))}.tut-grid div{font-size:12.5px;padding:7px 10px}.col{margin-top:8px}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+/* v4: elak bertindih di landskap pendek (phone) */
+@media (max-height:450px) and (orientation:landscape){
+  #evBar{top:calc(40px + var(--safe-t))}
+  #areaName{top:32%}
+  #toast{top:50%;font-size:clamp(18px,3.4vw,28px)}
+}
+#rotateHint.on{z-index:5;pointer-events:none}
+@media (orientation:portrait){ #areaName{top:34%} #toast{top:44%} }

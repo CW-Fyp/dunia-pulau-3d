@@ -35,10 +35,12 @@
   </div>
   <div id="quest">Kumpul kristal: <b>0</b>/12</div>
   <div class="hud-right">
-    <canvas id="minimap" width="240" height="240"></canvas>
-    <button id="pauseBtn" class="round" aria-label="Jeda">❚❚</button>
+    <canvas id="minimap" width="240" height="240" title="Ketik untuk peta dunia"></canvas>
+    <div class="rcol"><button id="pauseBtn" class="round" aria-label="Jeda">❚❚</button><button id="journalBtn" class="round" aria-label="Jurnal">📜</button><button id="mapBtn" class="round" aria-label="Peta dunia">🗺️</button></div>
   </div>
-  <div id="bossBar" class="hidden"><span>Raja Slime</span><div class="bar boss"><i id="bossFill"></i></div></div>
+  <div id="bossBar" class="hidden"><span id="bossName">Raja Slime</span><div class="bar boss"><i id="bossFill"></i></div></div>
+  <div id="evBar" class="hidden"><span id="evText"></span><div class="bar ev"><i id="evFill"></i></div></div>
+  <div id="fishUi" class="hidden"><span id="fishText">Menunggu ikan…</span><button id="fishPull">TARIK!</button><button id="fishStop" class="sec">Berhenti</button></div>
   <div id="toast"></div>
   <div id="areaName"><b></b><small></small></div>
   <button id="talkBtn" class="hidden">Bercakap</button>
@@ -54,6 +56,7 @@
     <button id="sk_spin" class="act sk hidden" data-skill="spin"><i class="cd"></i><svg viewBox="0 0 24 24"><path d="M12 4a8 8 0 1 1-7.4 5M4 4v5h5" /></svg></button>
     <button id="sk_fire" class="act sk hidden" data-skill="fire"><i class="cd"></i><svg viewBox="0 0 24 24"><path d="M12 21c4 0 6-3 6-6 0-4-4-6-4-10-2 2-3 4-3 6-1-1-2-2-2-3-2 2-3 4-3 7 0 3 2 6 6 6z" /></svg></button>
     <button id="sk_shield" class="act sk hidden" data-skill="shield"><i class="cd"></i><svg viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z" /></svg></button>
+    <button id="bMount" class="act hidden" aria-label="Tunggang">🐎</button>
     <button id="potHp" class="act pot" aria-label="Ubat nyawa"><span class="flask hp"></span><b id="potHpN">0</b></button>
     <button id="potMp" class="act pot" aria-label="Ubat mana"><span class="flask mp"></span><b id="potMpN">0</b></button>
   </div>
@@ -68,7 +71,7 @@
       <div class="coins big"><span class="coin"></span><b id="shopCoins">0</b></div>
     </div>
     <div class="tabs" role="tablist">
-      <button data-tab="weapons" class="on">Senjata</button><button data-tab="skills">Kuasa</button><button data-tab="potions">Ubat</button><button data-tab="outfits">Pakaian</button>
+      <button data-tab="weapons" class="on">Senjata</button><button data-tab="forge">Tempa</button><button data-tab="skills">Kuasa</button><button data-tab="potions">Ubat</button><button data-tab="mounts">Tunggangan</button><button data-tab="outfits">Pakaian</button>
     </div>
     <div id="shopList" class="cards"></div>
     <div class="col"><button id="shopClose">Tutup</button></div>
@@ -115,6 +118,8 @@
       <button id="btnResume" class="primary">Sambung</button>
       <button id="btnSettings">⚙️ Tetapan</button>
       <button id="btnHelp">❓ Cara bermain</button>
+      <button id="btnShare">📸 Kongsi gambar</button>
+      <button id="btnStuck">🆘 Tersangkut? Pulang ke kampung</button>
       <button id="btnMenu">Menu Utama</button>
     </div>
     <p class="tiny">Progres disimpan automatik.</p>
@@ -126,7 +131,7 @@
   <div class="panel">
     <h2 id="overTitle">Awak Tumbang!</h2>
     <p id="overText" class="sub">Kristal & syiling tetap selamat.</p>
-    <div class="col"><button id="btnRespawn" class="primary">Bangkit Semula</button></div>
+    <div class="col"><button id="btnRespawn" class="primary">Bangkit Semula</button><button id="btnShare2" class="hidden">📸 Kongsi kemenangan</button></div>
   </div>
 </div>
 
@@ -177,6 +182,41 @@
     <h2>Cara bermain</h2>
     <div class="tut-grid" id="tutBody"></div>
     <div class="col"><button id="tutOk" class="primary">Faham!</button></div>
+  </div>
+</div>
+
+<!-- Jurnal -->
+<div id="journal" class="screen hidden">
+  <div class="panel wide">
+    <div class="shop-head"><h2>📜 Jurnal</h2><div class="coins big"><span class="coin"></span><b id="jCoins">0</b></div></div>
+    <div class="tabs" id="jTabs"><button data-j="story" class="on">Cerita</button><button data-j="side">Sampingan</button><button data-j="ach">Cabaran</button><button data-j="daily">Harian</button></div>
+    <div id="jBody" class="quests"></div>
+    <div class="col"><button id="jClose" class="primary">Tutup</button></div>
+  </div>
+</div>
+
+<!-- Peta dunia -->
+<div id="worldMap" class="screen hidden">
+  <div class="panel wide mapwrap">
+    <h2>🗺️ Kepulauan Kristal</h2>
+    <canvas id="wmCanvas" width="600" height="600"></canvas>
+    <p class="hint">Bulatan putih = awak · bintang emas = objektif cerita · ⚓ = jeti · 👑 = boss</p>
+    <div class="col"><button id="wmClose" class="primary">Tutup</button></div>
+  </div>
+</div>
+
+<!-- Dialog NPC -->
+<div id="dialog" class="screen hidden">
+  <div class="panel"><h2 id="dName"></h2><p class="sub" id="dText"></p><div class="col" id="dBtns"></div></div>
+</div>
+
+<!-- Hadiah harian -->
+<div id="login" class="screen hidden">
+  <div class="panel wide">
+    <h2>🎁 Hadiah Log Masuk Harian</h2>
+    <p class="sub">Main setiap hari untuk ganjaran lebih besar! Hari ke-7 paling hebat.</p>
+    <div id="loginDays" class="days"></div>
+    <div class="col"><button id="loginClaim" class="primary">Tuntut</button></div>
   </div>
 </div>
 

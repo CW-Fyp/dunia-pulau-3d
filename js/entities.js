@@ -1,6 +1,6 @@
 // Watak & objek hidup: hero, slime, Raja Slime, NPC, syiling, bola api, partikel.
 import * as THREE from 'three';
-import { ground, WATER, nearObstacles, ISLAND_R, inVillage, GLOW, wallPush, CAVE, inCave } from './world.js';
+import { ground, WATER, nearObstacles, inVillage, GLOW, wallPush, CAVE, inCave } from './world.js';
 import { WEAPONS, OUTFITS } from './items.js';
 
 const M = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: .7, flatShading: true, ...o });
@@ -114,10 +114,10 @@ export class Player {
     this.onGround = true; this.combo = -1; this.comboT = 0; this.comboQueued = false; this.comboWindow = 0; this.dashT = 0; this.dashCd = 0; this.invuln = 0; this.hurtT = 0; this.sinceHurt = 9;
     this.spinT = 0; this.castT = 0; this.shieldT = 0; this.events = [];
     this.lvl = 1; this.xp = 0; this.maxHp = 100; this.hp = 100; this.mana = 100; this.maxMana = 100; this.dead = false; this.swimming = false;
-    this.weapon = WEAPONS[0]; this.setWeapon('kayu'); this.setOutfit('merah');
+    this.weapon = WEAPONS[0]; this.wmul = 1; this.mount = null; this.boat = null; this.deepT = 0; this.setWeapon('kayu'); this.setOutfit('merah');
     this._b = new THREE.Vector3(); this._t = new THREE.Vector3();
   }
-  get dmg() { return this.weapon.dmg * (1 + (this.lvl - 1) * .15); }
+  get dmg() { return this.weapon.dmg * (this.wmul || 1) * (1 + (this.lvl - 1) * .15); }
   get xpNeed() { return 40 + (this.lvl - 1) * 30; }
   get busy() { return this.combo >= 0 || this.spinT > 0 || this.castT > 0; }
   setLevel(l) { this.lvl = l; this.maxHp = 100 + (l - 1) * 15; this.hp = this.maxHp; this.maxMana = 100 + (l - 1) * 5; this.mana = this.maxMana; }
@@ -138,7 +138,7 @@ export class Player {
   setOutfit(id) { const o = OUTFITS.find(x => x.id === id) || OUTFITS[0]; this.mat.tunic.color.set(o.tunic); this.mat.cape.color.set(o.cape); this.mat.pants.color.set(o.pants); }
 
   attack() {
-    if (this.dead || this.spinT > 0 || this.castT > 0 || this.swimming) return false;
+    if (this.dead || this.spinT > 0 || this.castT > 0 || this.swimming || this.mount || this.boat) return false;
     if (this.combo < 0) { this.startSwing(0); return true; }
     if (this.comboT > .45) this.comboQueued = true;
     return false;
@@ -155,9 +155,15 @@ export class Player {
   update(dt, inp, world, fx, sfx) {
     const now = performance.now() / 1000;
     if (this.dead) { this.body.rotation.x = Math.min(this.body.rotation.x + dt * 4, Math.PI / 2 - .1); this.body.position.y = damp(this.body.position.y, .2, 6, dt); this.trail.update(false, null, null, dt); return; }
+    if (this.boat) { // berdiri di kemudi bot
+      this.pos.copy(this.boat.seat); this.face = this.boat.heading; this.root.rotation.y = this.face; this.vel.set(0, 0, 0); this.onGround = true; this.swimming = false;
+      for (const [o, v] of [[this.L.th, 0], [this.L.kn, .05], [this.R.th, 0], [this.R.kn, .05], [this.AL.sh, -.6], [this.AR.sh, -.6], [this.AL.el, -.6], [this.AR.el, -.6]]) o.rotation.x = damp(o.rotation.x, v, 10, dt);
+      this.body.position.y = damp(this.body.position.y, 0, 10, dt); this.body.rotation.z = damp(this.body.rotation.z, -this.boat.roll * .5, 6, dt);
+      this.mana = Math.min(this.maxMana, this.mana + dt * 5); this.trail.update(false, null, null, dt); this.root.visible = true; return;
+    }
     this.dashCd -= dt; this.invuln -= dt; this.sinceHurt += dt; this.shieldT -= dt;
     this.mana = Math.min(this.maxMana, this.mana + dt * 5);
-    const speedMax = this.swimming ? 4.5 : 8.5;
+    const speedMax = this.swimming ? 4.5 : this.mount ? this.mount.speed : 8.5;
     const mv = inp.move, mag = Math.min(1, Math.hypot(mv.x, mv.z));
     // pecut
     if (inp.dash && this.dashCd <= 0 && !this.swimming) { this.dashT = .22; this.dashCd = .85; this.invuln = Math.max(this.invuln, .3); this.combo = -1; sfx('dash'); fx.burst(this.pos.clone().setY(this.pos.y + .2), 0xe8dcc0, 12, 4, 1.5, .5); if (mag > .1) this.face = Math.atan2(mv.x, mv.z); }
@@ -182,7 +188,8 @@ export class Player {
       const dx = nx - o.x, dz = nz - o.z, d = Math.hypot(dx, dz), min = o.r + .45;
       if (d < min && d > 1e-4) { nx = o.x + dx / d * min; nz = o.z + dz / d * min; }
     }
-    const rr = Math.hypot(nx, nz); if (rr > ISLAND_R + 30) { nx *= (ISLAND_R + 30) / rr; nz *= (ISLAND_R + 30) / rr; }
+    const rr = Math.hypot(nx, nz); if (rr > 850) { nx *= 850 / rr; nz *= 850 / rr; }
+    const gN = ground(nx, nz); if (gN < -4.6 && gN < ground(this.pos.x, this.pos.z) - .01) { nx = this.pos.x; nz = this.pos.z; this.vel.x *= -.2; this.vel.z *= -.2; this.deepT = 1; }
     const wp = wallPush(nx, nz, .45); if (wp) { nx = wp[0]; nz = wp[1]; }
     this.pos.x = nx; this.pos.z = nz; this.pos.y += this.vel.y * dt;
     const g = ground(nx, nz), swimY = WATER - 1.15;
@@ -227,6 +234,8 @@ export class Player {
     }
     if (this.castT > 0) { this.castT -= dt; const t = 1 - this.castT / .35; P.als = -1.6 * Math.min(1, t * 3); P.alz = .1; P.ale = 0; P.tx = .15; }
     if (this.dashT > 0) { P.tx = .5; P.lt = -.6; P.lk = .9; P.rt = .6; P.rk = .3; P.als = .6; P.ars = .4; }
+    if (this.mount) { Object.assign(P, { lt: -1.35, lk: 1.5, rt: -1.35, rk: 1.5, als: -.7, ars: -.7, ale: -.9, are: -.9, alz: -.15, arz: .15, tx: .12 + sr * .25 }); P.by = this.mount.seat + Math.abs(Math.sin(this.phase * .9)) * .12 * sr; this.mount.anim(this.phase * .9, sr, dt); this.L.th.rotation.z = .35; this.R.th.rotation.z = -.35; }
+    else { this.L.th.rotation.z = damp(this.L.th.rotation.z, 0, 10, dt); this.R.th.rotation.z = damp(this.R.th.rotation.z, 0, 10, dt); }
     this.land = Math.max(0, this.land - dt * 3.5);
     const L = this.land, k = 18;
     this.L.th.rotation.x = damp(this.L.th.rotation.x, P.lt - L * .6, k, dt); this.L.kn.rotation.x = damp(this.L.kn.rotation.x, P.lk + L * 1.1, k, dt);
@@ -240,7 +249,7 @@ export class Player {
     if (this.spinT <= 0) this.body.rotation.y = damp(this.body.rotation.y, 0, 20, dt);
     this.body.rotation.z = damp(this.body.rotation.z, Math.max(-.3, Math.min(.3, -this.turnRate * .045 * sr)), 8, dt);
     this.body.rotation.x = damp(this.body.rotation.x, 0, 10, dt);
-    this.body.position.y = damp(this.body.position.y, P.by - L * .22 + (this.swimming ? -.6 : 0), 20, dt);
+    this.body.position.y = damp(this.body.position.y, P.by - (this.mount ? 0 : L * .22) + (this.swimming ? -.6 : 0), 20, dt);
     this.torso.scale.y = 1 + Math.sin(now * 2) * .012 * (1 - sr);
     this.head.rotation.x = -this.torso.rotation.x * .5; this.head.rotation.y = Math.sin(now * .7) * .12 * (1 - sr);
     this.root.rotation.y = this.face;
@@ -269,7 +278,8 @@ export class Player {
     if (this.hp <= 0) { this.hp = 0; this.dead = true; }
     return true;
   }
-  revive(at) { this.dead = false; this.hp = this.maxHp; this.mana = this.maxMana; this.pos.copy(at); this.vel.set(0, 0, 0); this.body.rotation.set(0, 0, 0); this.invuln = 2; this.combo = -1; this.spinT = 0; this.shieldT = 0; }
+  setMount(m) { if (this.mount) this.root.remove(this.mount.mesh); this.mount = m; if (m) this.root.add(m.mesh); }
+  revive(at) { this.boat = null; this.dead = false; this.hp = this.maxHp; this.mana = this.maxMana; this.pos.copy(at); this.vel.set(0, 0, 0); this.body.rotation.set(0, 0, 0); this.invuln = 2; this.combo = -1; this.spinT = 0; this.shieldT = 0; }
 }
 
 // ---------- Slime ----------
@@ -279,8 +289,20 @@ export const TYPES = {
   purple: { size: 1.0, hp: 12, dmg: 18, speed: 5.5, xp: 32, color: 0xa35bff },
   boss: { size: 3.2, hp: 90, dmg: 22, speed: 3.2, xp: 250, color: 0x8a3cff },
   golem: { size: 1.25, hp: 26, dmg: 24, speed: 2.6, xp: 60, color: 0x9fe8ff },
-  bat: { size: .5, hp: 2, dmg: 9, speed: 7, xp: 14, color: 0x7a4bb0 }
+  bat: { size: .5, hp: 2, dmg: 9, speed: 7, xp: 14, color: 0x7a4bb0 },
+  sand: { size: .8, hp: 8, dmg: 14, speed: 4.5, xp: 26, color: 0xe8c15a },
+  pink: { size: .8, hp: 10, dmg: 16, speed: 4.8, xp: 30, color: 0xff8fc8 },
+  lava: { size: .9, hp: 14, dmg: 20, speed: 5, xp: 38, color: 0xff6a1f, em: 0xff3300 },
+  magma: { size: 1.25, hp: 34, dmg: 28, speed: 2.6, xp: 75, color: 0xff7a3a, slam: 3.8 },
+  scorpion: { size: .9, hp: 14, dmg: 18, speed: 5.5, xp: 40, color: 0xc9963f },
+  ghost: { size: .55, hp: 6, dmg: 14, speed: 6, xp: 30, color: 0xbfe8ff },
+  batqueen: { size: 1.4, hp: 150, dmg: 22, speed: 8, xp: 300, color: 0x9a4bd0, boss: true, name: 'Ratu Kelawar', minion: 'bat' },
+  iceking: { size: 2.6, hp: 180, dmg: 34, speed: 2.4, xp: 350, color: 0x9fe8ff, boss: true, name: 'Raja Ais', slam: 6.5 },
+  scorpking: { size: 2.2, hp: 220, dmg: 30, speed: 4.2, xp: 400, color: 0xd4a017, boss: true, name: 'Raja Kala', minion: 'scorpion' },
+  ghostqueen: { size: 1.5, hp: 240, dmg: 26, speed: 7, xp: 450, color: 0xe0b8ff, boss: true, name: 'Ratu Kabut', minion: 'ghost' },
+  magmaboss: { size: 3, hp: 300, dmg: 40, speed: 2.4, xp: 550, color: 0xff5a1a, boss: true, name: 'Golem Magma', slam: 7 }
 };
+TYPES.boss.name = 'Raja Slime'; TYPES.boss.boss = true;
 const bodyG = new THREE.SphereGeometry(1, 20, 14); bodyG.translate(0, 1, 0);
 const eyeW = new THREE.SphereGeometry(.2, 10, 8), eyeB = new THREE.SphereGeometry(.11, 8, 6);
 const whiteM = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .3 }), blackM = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: .2 });
@@ -288,7 +310,7 @@ const whiteM = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .3 }
 export class Slime {
   constructor(scene, type, pos) {
     const T = this.T = TYPES[type]; this.type = type;
-    this.mat = new THREE.MeshStandardMaterial({ color: T.color, roughness: .2, metalness: .05, transparent: true, opacity: .88, emissive: 0x000000 });
+    this.mat = new THREE.MeshStandardMaterial({ color: T.color, roughness: .2, metalness: .05, transparent: true, opacity: .88, emissive: 0x000000 }); this.raid = false;
     const g = this.root = new THREE.Group(); this.inner = new THREE.Group(); g.add(this.inner);
     const b = new THREE.Mesh(bodyG, this.mat); b.castShadow = true; b.scale.set(1, .8, 1); this.inner.add(b);
     const hl = new THREE.Mesh(new THREE.SphereGeometry(.22, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .6 })); hl.position.set(-.4, 1.45, .45); hl.scale.set(1, .6, .6); this.inner.add(hl);
@@ -309,7 +331,7 @@ export class Slime {
     const T = this.T, dx = pl.pos.x - this.pos.x, dz = pl.pos.z - this.pos.z, dist = Math.hypot(dx, dz);
     const boss = this.type === 'boss', aggro = boss ? 80 : 22;
     let dir = this.wander;
-    const chasing = dist < aggro && !pl.dead && !inVillage(pl.pos.x, pl.pos.z, 2);
+    const chasing = dist < (this.raid ? 200 : aggro) && !pl.dead && !pl.boat && (this.raid || !inVillage(pl.pos.x, pl.pos.z, 2));
     if (chasing) dir = Math.atan2(dx, dz); else if (Math.random() < dt * .3) this.wander += (Math.random() - .5) * 2;
     this.face = lerpAng(this.face, dir, Math.min(1, dt * 6)); this.root.rotation.y = this.face;
     this.hop -= dt;
@@ -326,7 +348,7 @@ export class Slime {
     }
     this.vel.y -= (boss ? 26 : 22) * dt;
     let nx = this.pos.x + this.vel.x * dt, nz = this.pos.z + this.vel.z * dt;
-    if (ground(nx, nz) < WATER - .3 || (!boss && inVillage(nx, nz, 1))) { nx = this.pos.x; nz = this.pos.z; this.wander += Math.PI; this.vel.x = this.vel.z = 0; }
+    if (ground(nx, nz) < WATER - .3 || (!boss && !this.raid && inVillage(nx, nz, 1))) { nx = this.pos.x; nz = this.pos.z; this.wander += Math.PI; this.vel.x = this.vel.z = 0; }
     if (!boss) for (const o of nearObstacles(game.world, nx, nz)) { const ox = nx - o.x, oz = nz - o.z, d = Math.hypot(ox, oz), m = o.r + T.size * .8; if (d < m && d > 1e-4) { nx = o.x + ox / d * m; nz = o.z + oz / d * m; } }
     const wp = wallPush(nx, nz, T.size * .8); if (wp) { nx = wp[0]; nz = wp[1]; this.wander += 2; }
     this.pos.x = nx; this.pos.z = nz; this.pos.y += this.vel.y * dt;
@@ -338,7 +360,7 @@ export class Slime {
     this.squash = Math.max(0, this.squash - dt * 2.5);
     const st = this.onGround ? -this.squash : Math.min(.25, Math.abs(this.vel.y) * .03);
     this.inner.scale.set(T.size * (1 - st * .6), T.size * (1 + st), T.size * (1 - st * .6));
-    this.flash = Math.max(0, this.flash - dt); this.mat.emissive.setScalar(this.flash > 0 ? 1.2 : 0);
+    this.flash = Math.max(0, this.flash - dt); if (this.flash > 0) this.mat.emissive.setScalar(1.2); else if (T.em) this.mat.emissive.set(T.em).multiplyScalar(.7 + Math.sin(performance.now() / 300) * .2); else this.mat.emissive.setScalar(0);
     if (dist < T.size + .55 && Math.abs(pl.pos.y - this.pos.y) < T.size * 1.8 + 1) {
       if (pl.shieldT > 0) { const l = dist || 1; this.vel.x = -dx / l * 12; this.vel.z = -dz / l * 12; this.vel.y = 5; this.onGround = false; }
       else if (pl.hurt(T.dmg, this.pos, game.sfx)) game.onPlayerHurt(T.dmg);
@@ -449,7 +471,7 @@ export class NPC {
 }
 
 // ---------- Kongsi: mati & kena pukul ----------
-class Foe {
+export class Foe {
   dieTick(dt) { this.dying += dt; const k = Math.max(0, 1 - this.dying * 3); this.root.scale.setScalar(Math.max(.01, k)); this.root.rotation.z += dt * 6; return this.dying < .35; }
   hit(d, from, kbMul = 1) {
     this.hp -= d; this.flash = .12;
@@ -463,12 +485,13 @@ class Foe {
 
 // ---------- Golem Ais (Gunung Salji): perlahan, kuat, hentak kawasan ----------
 export class Golem extends Foe {
-  constructor(scene, pos) {
-    super(); this.type = 'golem'; this.T = TYPES.golem; this.kb = 2;
-    const ice = new THREE.MeshStandardMaterial({ color: 0xbfeeff, emissive: 0x2a7aa0, emissiveIntensity: .35, roughness: .15, metalness: .1, flatShading: true });
-    const rock = new THREE.MeshStandardMaterial({ color: 0x6f8794, emissive: 0x000000, roughness: .9, flatShading: true });
-    const eye = new THREE.MeshStandardMaterial({ color: 0x5ef2ff, emissive: 0x5ef2ff, emissiveIntensity: 3 });
-    ice.userData.base = .35; rock.userData.base = 0; eye.userData.base = 3; rock.emissive.set(0xffffff); rock.emissiveIntensity = 0;
+  constructor(scene, pos, variant = 'golem') {
+    super(); this.type = variant; this.T = TYPES[variant]; this.kb = this.T.boss ? .4 : 2;
+    const hot = variant === 'magma' || variant === 'magmaboss';
+    const ice = new THREE.MeshStandardMaterial({ color: hot ? 0x3a2a24 : 0xbfeeff, emissive: hot ? 0xff4a00 : 0x2a7aa0, emissiveIntensity: hot ? .9 : .35, roughness: hot ? .8 : .15, metalness: .1, flatShading: true });
+    const rock = new THREE.MeshStandardMaterial({ color: hot ? 0x241c1a : 0x6f8794, emissive: 0x000000, roughness: .9, flatShading: true });
+    const eye = new THREE.MeshStandardMaterial({ color: hot ? 0xffaa33 : 0x5ef2ff, emissive: hot ? 0xffaa33 : 0x5ef2ff, emissiveIntensity: 3 });
+    ice.userData.base = ice.emissiveIntensity; rock.userData.base = 0; eye.userData.base = 3; rock.emissive.set(0xffffff); rock.emissiveIntensity = 0;
     this.mats = [ice, rock];
     const g = this.root = new THREE.Group(); g.position.copy(pos); scene.add(g);
     const ico = (r2, m) => { const o = new THREE.Mesh(new THREE.IcosahedronGeometry(r2, 0), m); o.castShadow = true; return o; };
@@ -479,45 +502,49 @@ export class Golem extends Foe {
     for (let i = 0; i < 4; i++) { const sp = new THREE.Mesh(new THREE.ConeGeometry(.18, .7, 4), ice); sp.position.set((i - 1.5) * .35, .95, -.35); sp.rotation.x = -.5; this.body.add(sp); }
     this.arms = [-1, 1].map(sx => { const a = new THREE.Group(); a.position.set(sx * 1.15, .45, 0); const up = ico(.38, rock); up.position.y = -.35; const fist = ico(.5, ice); fist.position.y = -1.05; a.add(up, fist); this.body.add(a); return a; });
     this.legs = [-1, 1].map(sx => { const l = new THREE.Group(); l.position.set(sx * .5, .85, 0); const leg = ico(.42, rock); leg.scale.set(1, 1.5, 1); leg.position.y = -.5; l.add(leg); g.add(l); return l; });
+    this.sc = this.T.size / 1.25; g.scale.setScalar(this.sc);
+    if (variant === 'iceking' || variant === 'magmaboss') { const gold = new THREE.MeshStandardMaterial({ color: 0xffc42e, metalness: .7, roughness: .25, emissive: 0x553300, flatShading: true }); for (let i = 0; i < 5; i++) { const c = new THREE.Mesh(new THREE.ConeGeometry(.1, .35, 4), gold); const a = i / 5 * 6.283; c.position.set(Math.cos(a) * .32, 1.55, .25 + Math.sin(a) * .32); this.body.add(c); } }
     this.pos = g.position; this.vel = new THREE.Vector3(); this.hp = this.T.hp; this.alive = true; this.dying = 0; this.flash = 0; this.face = 0; this.walk = 0; this.wind = 0; this.cd = 1; this.wander = Math.random() * 6;
   }
   update(dt, pl, game) {
     if (!this.alive) return this.dieTick(dt);
     const T = this.T, dx = pl.pos.x - this.pos.x, dz = pl.pos.z - this.pos.z, d = Math.hypot(dx, dz);
-    const chase = d < 22 && !pl.dead; this.cd -= dt;
+    const reach = 3.4 * this.sc, chase = d < (T.boss ? 45 : 22) && !pl.dead && !pl.boat; this.cd -= dt;
     let dir = chase ? Math.atan2(dx, dz) : this.wander; if (!chase && Math.random() < dt * .2) this.wander += (Math.random() - .5) * 2;
     let sp = 0;
     if (this.wind > 0) { // angkat tangan → hentak
-      this.wind -= dt; const t = 1 - this.wind / .75;
+      this.wind -= dt; const t = 1 - this.wind / (T.boss ? 1 : .75);
       for (const a of this.arms) a.rotation.x = -2.6 * Math.min(1, t * 1.4); this.body.rotation.x = -.2 * t;
       if (this.wind <= 0) {
-        for (const a of this.arms) a.rotation.x = .3; this.body.rotation.x = .25; this.cd = 2.2;
-        const p = this.pos.clone(); p.x += Math.sin(this.face) * 1.6; p.z += Math.cos(this.face) * 1.6; p.y = ground(p.x, p.z);
-        game.golemSlam(p, T.dmg);
+        for (const a of this.arms) a.rotation.x = .3; this.body.rotation.x = .25; this.cd = T.boss ? 2.6 : 2.2;
+        const p = this.pos.clone(); p.x += Math.sin(this.face) * 1.6 * this.sc; p.z += Math.cos(this.face) * 1.6 * this.sc; p.y = ground(p.x, p.z);
+        game.golemSlam(p, T.dmg, T.slam || 3.8, this.type);
       }
     } else {
-      if (chase && d < 3.4 && this.cd <= 0) { this.wind = .75; game.sfx('golem'); }
+      if (chase && d < reach && this.cd <= 0) { this.wind = T.boss ? 1 : .75; game.sfx('golem'); }
       else { sp = chase ? T.speed : T.speed * .4; for (const a of this.arms) a.rotation.x = damp(a.rotation.x, Math.sin(this.walk) * .4, 6, dt); this.body.rotation.x = damp(this.body.rotation.x, .08, 4, dt); }
     }
     this.face = lerpAng(this.face, dir, 1 - Math.exp(-3 * dt)); this.root.rotation.y = this.face;
     this.vel.x = damp(this.vel.x, Math.sin(this.face) * sp, 4, dt); this.vel.z = damp(this.vel.z, Math.cos(this.face) * sp, 4, dt);
     let nx = this.pos.x + this.vel.x * dt, nz = this.pos.z + this.vel.z * dt;
     if (ground(nx, nz) < WATER + .5 || inVillage(nx, nz, 1)) { nx = this.pos.x; nz = this.pos.z; this.wander += Math.PI; }
-    for (const o of nearObstacles(game.world, nx, nz)) { const ox = nx - o.x, oz = nz - o.z, dd = Math.hypot(ox, oz), m = o.r + 1; if (dd < m && dd > 1e-4) { nx = o.x + ox / dd * m; nz = o.z + oz / dd * m; } }
+    if (!T.boss) for (const o of nearObstacles(game.world, nx, nz)) { const ox = nx - o.x, oz = nz - o.z, dd = Math.hypot(ox, oz), m = o.r + 1; if (dd < m && dd > 1e-4) { nx = o.x + ox / dd * m; nz = o.z + oz / dd * m; } }
+    if (this.home && Math.hypot(nx - this.home.x, nz - this.home.z) > 28) { nx = this.pos.x; nz = this.pos.z; this.wander += Math.PI; }
     this.pos.x = nx; this.pos.z = nz; this.pos.y = damp(this.pos.y, ground(nx, nz), 12, dt);
     const hs = Math.hypot(this.vel.x, this.vel.z); this.walk += dt * hs * 2.2;
     this.legs[0].rotation.x = Math.sin(this.walk) * .5 * Math.min(1, hs); this.legs[1].rotation.x = -Math.sin(this.walk) * .5 * Math.min(1, hs);
     this.body.position.y = 1.5 + Math.abs(Math.cos(this.walk)) * .08;
     this.flashMats(dt);
-    if (d < 1.8 && Math.abs(pl.pos.y - this.pos.y) < 2.5 && this.wind <= 0) { if (pl.shieldT <= 0 && pl.hurt(10, this.pos, game.sfx)) game.onPlayerHurt(10); }
+    if (d < 1.8 * this.sc && Math.abs(pl.pos.y - this.pos.y) < 2.5 * this.sc && this.wind <= 0) { if (pl.shieldT <= 0 && pl.hurt(10, this.pos, game.sfx)) game.onPlayerHurt(10); }
     return true;
   }
 }
 
 // ---------- Kelawar (Gua): terbang berpusing, menjunam ----------
 export class Bat extends Foe {
-  constructor(scene, pos) {
-    super(); this.type = 'bat'; this.T = TYPES.bat; this.kb = 8;
+  constructor(scene, pos, variant = 'bat') {
+    super(); this.type = variant; this.T = TYPES[variant]; this.kb = this.T.boss ? 1 : 8;
+    const ghosty = variant === 'ghost' || variant === 'ghostqueen';
     const fur = new THREE.MeshStandardMaterial({ color: 0x3b2a4f, emissive: 0xffffff, emissiveIntensity: 0, roughness: .8, flatShading: true }); fur.userData.base = 0;
     const wing = new THREE.MeshStandardMaterial({ color: 0x5a3a7a, side: THREE.DoubleSide, roughness: .7, flatShading: true });
     const eye = new THREE.MeshStandardMaterial({ color: 0xff3355, emissive: 0xff2244, emissiveIntensity: 3 });
@@ -530,15 +557,25 @@ export class Bat extends Foe {
     }
     const wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, .15, 0, 0, -.25, .9, .1, -.3, .9, .1, -.3, 0, 0, .15, .7, .15, .25, .7, .15, .25, .9, .1, -.3, 1.15, -.05, -.05], 3)); wg.computeVertexNormals();
     this.wings = [-1, 1].map(sx => { const w = new THREE.Group(); w.position.x = sx * .2; const m = new THREE.Mesh(wg, wing); m.scale.x = sx; m.castShadow = true; w.add(m); g.add(w); return w; });
-    this.pos = g.position; this.vel = new THREE.Vector3(); this.hp = this.T.hp; this.alive = true; this.dying = 0; this.flash = 0; this.t = Math.random() * 10; this.ang = Math.random() * 6; this.dive = 0; this.diveCd = 2 + Math.random() * 2; this.home = pos.clone(); this.face = 0;
+    if (ghosty) { // hantu kabut: badan bercahaya lutsinar + ekor
+      b.material = fur.clone(); b.material.color.set(0xdff4ff); b.material.emissive.set(0x9fd8ff); b.material.emissiveIntensity = .8; b.material.transparent = true; b.material.opacity = .75; b.material.userData.base = .8; this.mats = [b.material];
+      const tail = new THREE.Mesh(new THREE.ConeGeometry(.3, 1, 8), b.material); tail.rotation.x = -Math.PI / 2 - .4; tail.position.set(0, -.15, -.55); g.add(tail);
+      for (const w of this.wings) w.visible = false; g.children.filter(o => o.geometry && o.geometry.type === 'ConeGeometry' && o !== tail).forEach(o => o.visible = false);
+      eye.color.set(0x2a0a4a); eye.emissive.set(0x7a3cff);
+    }
+    this.sc = this.T.size / .5; g.scale.setScalar(this.sc);
+    if (this.T.boss) { const gold = new THREE.MeshStandardMaterial({ color: 0xffc42e, metalness: .7, roughness: .25, emissive: 0x553300 }); for (let i = 0; i < 5; i++) { const c = new THREE.Mesh(new THREE.ConeGeometry(.04, .14, 4), gold); const a = i / 5 * 6.283; c.position.set(Math.cos(a) * .13, .42, Math.sin(a) * .13); g.add(c); } }
+    this.pos = g.position; this.vel = new THREE.Vector3(); this.hp = this.T.hp; this.alive = true; this.dying = 0; this.flash = 0; this.t = Math.random() * 10; this.ang = Math.random() * 6; this.dive = 0; this.diveCd = 2 + Math.random() * 2; this.home = pos.clone(); this.face = 0; this.summonT = 6; this.ghosty = ghosty;
   }
   update(dt, pl, game) {
     if (!this.alive) { this.pos.y -= dt * 6; return this.dieTick(dt); }
     this.t += dt; const dx = pl.pos.x - this.pos.x, dz = pl.pos.z - this.pos.z, d = Math.hypot(dx, dz);
-    const chase = d < 15 && !pl.dead; this.diveCd -= dt;
+    const T = this.T, chase = d < (T.boss ? 40 : 15) && !pl.dead && !pl.boat; this.diveCd -= dt;
+    if (T.boss && chase) { this.summonT -= dt; if (this.summonT <= 0) { this.summonT = 9; game.summonKind(T.minion, this.pos, 3); } }
+    if (this.ghosty) this.mats[0].opacity = .55 + Math.sin(this.t * 3) * .2;
     let tx, ty, tz;
     if (this.dive > 0) { this.dive -= dt; tx = pl.pos.x; tz = pl.pos.z; ty = pl.pos.y + 1.3; }
-    else if (chase) { this.ang += dt * 1.6; tx = pl.pos.x + Math.sin(this.ang) * 4; tz = pl.pos.z + Math.cos(this.ang) * 4; ty = pl.pos.y + 3 + Math.sin(this.t * 2) * .6; if (this.diveCd <= 0) { this.dive = 1.1; this.diveCd = 2.5 + Math.random() * 2; game.sfx('bat'); } }
+    else if (chase) { const rad = 4 * Math.max(1, this.sc * .5); this.ang += dt * 1.6; tx = pl.pos.x + Math.sin(this.ang) * rad; tz = pl.pos.z + Math.cos(this.ang) * rad; ty = pl.pos.y + 3 + this.sc * .4 + Math.sin(this.t * 2) * .6; if (this.diveCd <= 0) { this.dive = 1.1; this.diveCd = (T.boss ? 3.2 : 2.5) + Math.random() * 2; game.sfx('bat'); } }
     else { this.ang += dt * .8; tx = this.home.x + Math.sin(this.ang) * 4; tz = this.home.z + Math.cos(this.ang * 1.3) * 4; ty = this.home.y + 3.5 + Math.sin(this.t * 1.5) * .5; }
     const sp = this.dive > 0 ? 11 : this.T.speed;
     const ax = tx - this.pos.x, ay = ty - this.pos.y, az = tz - this.pos.z, al = Math.hypot(ax, ay, az) || 1;
@@ -552,7 +589,7 @@ export class Bat extends Foe {
     this.root.rotation.y = this.face;
     const fl = Math.sin(this.t * (this.dive > 0 ? 30 : 18)); this.wings[0].rotation.z = fl * .9; this.wings[1].rotation.z = -fl * .9;
     this.flashMats(dt);
-    if (Math.hypot(dx, dz, pl.pos.y + 1.2 - this.pos.y) < 1.1) { if (pl.shieldT <= 0 && pl.hurt(this.T.dmg, this.pos, game.sfx)) game.onPlayerHurt(this.T.dmg); this.dive = 0; this.vel.multiplyScalar(-1); }
+    if (Math.hypot(dx, dz, pl.pos.y + 1.2 - this.pos.y) < 1.1 * Math.max(1, this.sc * .6)) { if (pl.shieldT <= 0 && pl.hurt(this.T.dmg, this.pos, game.sfx)) game.onPlayerHurt(this.T.dmg); this.dive = 0; this.vel.multiplyScalar(-1); }
     return true;
   }
 }

@@ -54,12 +54,25 @@ export const inVillage = (x, z, pad = 0) => Math.hypot(x - VILLAGE.x, z - VILLAG
 // ---------- Terrain ----------
 const H = new Float32Array((N + 1) * (N + 1));
 const HH = SIZE / 2, CS = SIZE / N;
-export function ground(x, z) {
-  const gx = (x + HH) / CS, gz = (z + HH) / CS;
-  if (gx < 0 || gz < 0 || gx >= N || gz >= N) return -6;
-  const ix = Math.floor(gx), iz = Math.floor(gz), fx = gx - ix, fz = gz - iz;
-  const ha = H[iz * (N + 1) + ix], hb = H[(iz + 1) * (N + 1) + ix], hd = H[iz * (N + 1) + ix + 1], hc = H[(iz + 1) * (N + 1) + ix + 1];
+export const SEA = -8;                       // dasar laut antara pulau
+const HFS = [], PLAT = [];                    // pulau tambahan & pelantar (jeti) yang boleh dipijak
+export const registerHF = (f) => HFS.push(f);
+export const registerPlat = (p) => PLAT.push(p);
+function gridH(A, n, gx, gz) {
+  const ix = Math.min(n - 1, Math.floor(gx)), iz = Math.min(n - 1, Math.floor(gz)), fx = gx - ix, fz = gz - iz;
+  const ha = A[iz * (n + 1) + ix], hb = A[(iz + 1) * (n + 1) + ix], hd = A[iz * (n + 1) + ix + 1], hc = A[(iz + 1) * (n + 1) + ix + 1];
   return fx + fz < 1 ? ha + (hd - ha) * fx + (hb - ha) * fz : hc + (hb - hc) * (1 - fx) + (hd - hc) * (1 - fz);
+}
+export function terrainH(x, z) {
+  const gx = (x + HH) / CS, gz = (z + HH) / CS;
+  if (gx >= 0 && gz >= 0 && gx < N && gz < N) return Math.max(SEA, gridH(H, N, gx, gz) - Math.max(0, Math.hypot(x, z) - 205) * .12);
+  for (const f of HFS) if (x > f.x0 && x < f.x1 && z > f.z0 && z < f.z1) return gridH(f.H, f.n, (x - f.x0) / f.cs, (z - f.z0) / f.cs);
+  return SEA;
+}
+export function ground(x, z) {
+  let h = terrainH(x, z);
+  for (const p of PLAT) { const dx = x - p.x, dz = z - p.z; if (Math.abs(dx * Math.sin(p.a) + dz * Math.cos(p.a)) < p.hl && Math.abs(dx * Math.cos(p.a) - dz * Math.sin(p.a)) < p.hw && p.y > h) h = p.y; }
+  return h;
 }
 export function slope(x, z) { const e = 1.5; return Math.hypot(ground(x + e, z) - ground(x - e, z), ground(x, z + e) - ground(x, z - e)) / (2 * e); }
 
@@ -110,7 +123,8 @@ function buildWater() {
     transparent: true, fog: true,
     uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
       uTime: { value: 0 }, uDeep: { value: C(0x0a4a6e) }, uShallow: { value: C(0x2fc4c9) },
-      uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uSunCol: { value: C(0xffffff) }, uDay: { value: 1 }
+      uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uSunCol: { value: C(0xffffff) }, uDay: { value: 1 },
+      uHeight: { value: null }, uHR: { value: new THREE.Vector3(-800, -800, 1600) }, uLagoon: { value: C(0x3fe0d0) }, uRain: { value: 0 }
     }]),
     vertexShader: `uniform float uTime; varying vec3 vW; varying float vH;
       #include <fog_pars_vertex>
@@ -119,7 +133,7 @@ function buildWater() {
         w.y += h; vH = h; vW = w.xyz; vec4 mvPosition = viewMatrix*w; gl_Position = projectionMatrix*mvPosition;
         #include <fog_vertex>
       }`,
-    fragmentShader: `uniform vec3 uDeep, uShallow, uSunDir, uSunCol; uniform float uTime, uDay; varying vec3 vW; varying float vH;
+    fragmentShader: `uniform vec3 uDeep, uShallow, uSunDir, uSunCol, uLagoon, uHR; uniform float uTime, uDay, uRain; uniform sampler2D uHeight; varying vec3 vW; varying float vH;
       #include <fog_pars_fragment>
       void main(){
         vec3 n = normalize(cross(dFdx(vW), dFdy(vW))); if(n.y<0.0) n=-n;
@@ -132,7 +146,18 @@ function buildWater() {
         vec3 Hh = normalize(uSunDir + V);
         col += uSunCol * pow(max(dot(n,Hh),0.0), 140.0) * 2.2;
         col += vec3(.9) * smoothstep(.55,.95,vH) * .25 * uDay;
-        gl_FragColor = vec4(col, .72 + fres*.25);
+        // air cetek (lagun) & buih ombak di pantai
+        float th = texture2D(uHeight, (vW.xz - uHR.xy) / uHR.z).r * 20.0 - 10.0;
+        float depth = max(0.0, vH - th);
+        float shallow = 1.0 - smoothstep(0.0, 5.5, depth);
+        col = mix(col, uLagoon * (.3 + .7 * uDay), shallow * .55);
+        float band = 1.0 - smoothstep(.0, 1.7, depth);
+        float wv = sin(depth * 5.0 - uTime * 2.2 + sin(vW.x * .3 + vW.z * .2) * 2.0) * .5 + .5;
+        float nz = sin(vW.x * 1.9 + uTime * 1.3) * sin(vW.z * 1.6 - uTime * 1.1) * .5 + .5;
+        float foam = band * smoothstep(.45, .95, wv * .7 + nz * .45 + band * .35);
+        col = mix(col, vec3(.95, .98, 1.0) * (.35 + .65 * uDay), clamp(foam, 0.0, 1.0) * .85);
+        col *= 1.0 - uRain * .25;
+        gl_FragColor = vec4(col, mix(.72 + fres*.25, .5, shallow * .45) + foam * .3);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
         #include <fog_fragment>
@@ -173,7 +198,7 @@ function buildSky() {
 // ---------- Goyangan angin + lutsinar bila menghalang kamera ----------
 // FADE: piksel objek yang berada antara kamera & hero dibuang secara dither (nampak lutsinar), bayang kekal.
 export const FADE = { cam: { value: new THREE.Vector3() }, tgt: { value: new THREE.Vector3() }, on: { value: 1 } };
-function patchMat(mat, sway, fade) {
+export function patchMat(mat, sway, fade) {
   const amount = sway ? sway[0] : 0, freq = sway ? sway[1] : 1;
   mat.onBeforeCompile = (sh) => {
     let vs = sh.vertexShader, fs = sh.fragmentShader;
@@ -211,7 +236,7 @@ function patchMat(mat, sway, fade) {
 }
 
 // ---------- Tekstur cahaya ----------
-function glowTexture(rgb) {
+export function glowTexture(rgb) {
   const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d');
   const g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
   g.addColorStop(0, `rgba(${rgb},1)`); g.addColorStop(.35, `rgba(${rgb},.35)`); g.addColorStop(1, `rgba(${rgb},0)`);
@@ -367,14 +392,14 @@ function buildSnowfall(scene) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   const mat = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false,
-    uniforms: { uTime: { value: 0 }, uCenter: { value: new THREE.Vector3() }, uAmt: { value: 0 }, uPR: { value: 1 } },
-    vertexShader: `uniform float uTime, uPR; uniform vec3 uCenter; varying float vA;
-      void main(){ vec3 p = position; p.y = mod(p.y - uTime * 2.2, 30.0) - 8.0 + uCenter.y;
+    uniforms: { uTime: { value: 0 }, uCenter: { value: new THREE.Vector3() }, uAmt: { value: 0 }, uPR: { value: 1 }, uCol: { value: new THREE.Color(1, 1, 1) }, uSpd: { value: 2.2 } },
+    vertexShader: `uniform float uTime, uPR, uSpd; uniform vec3 uCenter; varying float vA;
+      void main(){ vec3 p = position; p.y = mod(p.y - uTime * uSpd, 30.0) - 8.0 + uCenter.y;
         p.x += sin(uTime * .8 + position.z) * 1.2; p.z += cos(uTime * .6 + position.x) * 1.2;
         p.xz = mod(p.xz - uCenter.xz + 30.0, 60.0) - 30.0 + uCenter.xz;
         vec4 mv = modelViewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * mv;
         gl_PointSize = 3.2 * uPR * (30.0 / max(1.0, -mv.z)); vA = 1.0; }`,
-    fragmentShader: `uniform float uAmt; void main(){ float d = length(gl_PointCoord - .5); if (d > .5) discard; gl_FragColor = vec4(1.0, 1.0, 1.0, smoothstep(.5, .1, d) * .9 * uAmt); }`
+    fragmentShader: `uniform float uAmt; uniform vec3 uCol; void main(){ float d = length(gl_PointCoord - .5); if (d > .5) discard; gl_FragColor = vec4(uCol, smoothstep(.5, .1, d) * .9 * uAmt); }`
   });
   const pts = new THREE.Points(g, mat); pts.frustumCulled = false; scene.add(pts);
   return pts;
@@ -393,6 +418,7 @@ export function buildWorld(scene, opts) {
   const r = rng(99), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), col = new THREE.Color(), up = new THREE.Vector3(0, 1, 0);
   const addObs = (x, z, rad, extra = {}) => { const o = { x, z, r: rad, ...extra }; world.obstacles.push(o); const k = Math.floor(x / 10) + ',' + Math.floor(z / 10); (world.grid.get(k) || world.grid.set(k, []).get(k)).push(o); };
 
+  world.addObs = addObs;
   buildVillage(scene, world, addObs);
 
   // Pokok (daun bergoyang)
